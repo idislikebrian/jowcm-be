@@ -8,6 +8,7 @@ import { sendConfirmation } from '../services/twilio.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 import { addToPlaylist } from '../services/azurecast.js';
+import { notifyNewVoicemail } from '../services/voicemail-notifications.js';
 
 const VOICEMAIL_STORAGE_PATH = process.env.VOICEMAIL_STORAGE_PATH || '/var/voicemails';
 
@@ -65,7 +66,7 @@ async function persistVoicemail(params: {
   phoneNumber: string | null;
   recordingUrl: string;
   recordingDuration: string | undefined;
-}): Promise<{ id: number; voiceNumber: number; localPath: string } | null> {
+}): Promise<{ id: number; voiceNumber: number; localPath: string; createdAt: Date } | null> {
   const client = await pool.connect();
 
   try {
@@ -88,7 +89,7 @@ async function persistVoicemail(params: {
 
     await downloadAudio(audioUrl, localPath);
 
-    const insertResult = await client.query<{ id: number }>(
+    const insertResult = await client.query<{ id: number; created_at: Date }>(
       `INSERT INTO voicemails (
         voice_number,
         phone_number,
@@ -96,9 +97,10 @@ async function persistVoicemail(params: {
         recording_url,
         duration,
         local_path,
-        created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, NOW())
-      RETURNING id`,
+        created_at,
+        notification_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, NOW(), 'pending')
+      RETURNING id, created_at`,
       [
         voiceNumber,
         params.phoneNumber,
@@ -118,7 +120,7 @@ async function persistVoicemail(params: {
       local_path: localPath,
     });
 
-    return { id: insertResult.rows[0].id, voiceNumber, localPath };
+    return { id: insertResult.rows[0].id, voiceNumber, localPath, createdAt: insertResult.rows[0].created_at };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -258,6 +260,20 @@ export default async function recordingHandler(req: Request, res: Response): Pro
     }
 
     const { id: voicemailId, voiceNumber, localPath } = persistedVoicemail;
+
+    // Notification is deliberately detached from the Twilio request path.
+    // A provider outage must not affect persistence, SMS, or AzuraCast.
+    void notifyNewVoicemail({
+      voicemailId,
+      voiceNumber,
+      duration: Number.isFinite(Number(RecordingDuration)) ? Number(RecordingDuration) : null,
+      createdAt: persistedVoicemail.createdAt,
+    }).catch((err) => {
+      logEvent('voicemail_notification_unhandled_error', {
+        voicemail_id: voicemailId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 
     await handOffToAzuracast({
       recordingSid: RecordingSid,

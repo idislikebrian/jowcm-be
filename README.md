@@ -197,6 +197,9 @@ server {
 | `AZURECAST_WATCH_FOLDER` | Yes | Path to station media folder |
 | `PUBLIC_BASE_URL` | Yes | Your HTTPS domain |
 | `VOICEMAIL_STORAGE_PATH` | No | Local storage path (default: ./voicemails) |
+| `JOWCM_NOTIFICATION_ENABLED` | No | Set `true` to enable new-voicemail admin notifications |
+| `JOWCM_SLACK_WEBHOOK_URL` | No | Slack incoming webhook; store in the deployment secret manager, never Git |
+| `JOWCM_NOTIFICATION_TIMEOUT_MS` | No | Bounded Slack request timeout (default: 3000) |
 
 ## How It Was Built
 
@@ -212,6 +215,19 @@ Total build time: ~10 minutes. All commits at [github.com/idislikebrian/jowcm-be
 
 - [x] Inbound call triggers recording
 - [x] Recording completes and saves to VPS
+
+### New voicemail notifications
+
+COB-748 uses Slack incoming webhook as the default transport. A newly persisted
+recording is marked `pending`, claimed once, and sent asynchronously after the
+database commit. Duplicate Twilio callbacks cannot claim a second notification.
+The message contains only Voice #, America/New_York received time, duration,
+and `Status: saved`; it never includes caller phone numbers or recording URLs.
+
+Apply `src/db/migrations/2026-11-04_add_voicemail_notifications.sql` before
+deploying the code. Keep `JOWCM_NOTIFICATION_ENABLED=false` for rollback; a
+provider failure is recorded as `failed` and does not affect Twilio, SMS,
+voicemail persistence, or AzuraCast handoff.
 - [x] Global voice counter increments atomically
 - [x] SMS confirmation sent with correct voice number
 - [x] Audio file appears in Azurecast stream

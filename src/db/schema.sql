@@ -23,6 +23,23 @@ ALTER TABLE voicemails
 ALTER TABLE voicemails
     ADD COLUMN IF NOT EXISTS azuracast_synced_at TIMESTAMPTZ;
 
+-- Post-persistence notification state. Existing rows remain not_requested so
+-- enabling notifications does not generate historical alerts.
+ALTER TABLE voicemails
+    ADD COLUMN IF NOT EXISTS notification_status TEXT NOT NULL DEFAULT 'not_requested';
+
+ALTER TABLE voicemails
+    ADD COLUMN IF NOT EXISTS notification_attempts INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE voicemails
+    ADD COLUMN IF NOT EXISTS notification_attempted_at TIMESTAMPTZ;
+
+ALTER TABLE voicemails
+    ADD COLUMN IF NOT EXISTS notification_sent_at TIMESTAMPTZ;
+
+ALTER TABLE voicemails
+    ADD COLUMN IF NOT EXISTS notification_last_error TEXT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS voicemails_recording_sid_idx
     ON voicemails (recording_sid)
     WHERE recording_sid IS NOT NULL;
