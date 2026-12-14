@@ -109,6 +109,41 @@ describe('recordingHandler', () => {
     const insertCall = txClient.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO voicemails'));
     expect(insertCall?.[1]).toEqual(expect.arrayContaining(['not_requested']));
   });
+  it('queues a pending notification when notifications are enabled', async () => {
+    process.env.JOWCM_NOTIFICATION_ENABLED = 'true';
+    process.env.JOWCM_SLACK_WEBHOOK_URL = 'https://hooks.slack.test/services/redacted';
+    queryMock.mockResolvedValue({ rows: [] });
+    const txClient = makeTxClient(null);
+    connectMock.mockResolvedValue(txClient);
+
+    await recordingHandler(makeReq({
+      From: '+15551234567',
+      RecordingUrl: 'https://api.twilio.com/recording/RE-ENABLED',
+      RecordingDuration: '12',
+      RecordingSid: 'RE-ENABLED',
+    }), makeRes());
+
+    const insertCall = txClient.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO voicemails'));
+    expect(insertCall?.[1]).toEqual(expect.arrayContaining(['pending']));
+  });
+
+  it('uses a transaction lock and row lock for deterministic atomic numbering', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    const txClient = makeTxClient(null);
+    connectMock.mockResolvedValue(txClient);
+
+    await recordingHandler(makeReq({
+      From: '+15551234567',
+      RecordingUrl: 'https://api.twilio.com/recording/RE-ATOMIC',
+      RecordingDuration: '12',
+      RecordingSid: 'RE-ATOMIC',
+    }), makeRes());
+
+    expect(txClient.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), ['RE-ATOMIC']);
+    expect(txClient.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE'), ['global_voice_count']);
+    expect(txClient.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE meta'), [42, 'global_voice_count']);
+  });
+
   it('persists a new voicemail even when the AzuraCast handoff fails', async () => {
     addToPlaylistMock.mockRejectedValue(new Error('watch folder unavailable'));
     queryMock.mockResolvedValue({ rows: [] }); // outer duplicate-check: no existing row

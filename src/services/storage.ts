@@ -32,24 +32,26 @@ export async function downloadAudio(url: string, localPath: string): Promise<voi
   const writer = fs.createWriteStream(localPath);
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const failAndCleanup = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      // The write stream may still be opening. Unlink only after it closes,
+      // otherwise a late open can recreate the partial file after cleanup.
+      writer.once('close', () => fs.unlink(localPath, () => reject(err)));
+      writer.destroy();
+    };
+
     response.data.pipe(writer);
 
     writer.on('finish', () => {
+      if (settled) return;
+      settled = true;
       writer.close();
       resolve();
     });
 
-    writer.on('error', (err) => {
-      writer.close();
-      // Clean up partial file on error
-      fs.unlink(localPath, () => {});
-      reject(err);
-    });
-
-    response.data.on('error', (err: Error) => {
-      writer.close();
-      fs.unlink(localPath, () => {});
-      reject(err);
-    });
+    writer.on('error', failAndCleanup);
+    response.data.on('error', failAndCleanup);
   });
 }
