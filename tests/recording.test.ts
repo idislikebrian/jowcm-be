@@ -86,9 +86,29 @@ beforeEach(() => {
   updateUserStreakMock.mockReset().mockResolvedValue({ streakCount: 1 });
   sendConfirmationMock.mockReset().mockResolvedValue(undefined);
   addToPlaylistMock.mockReset();
+  delete process.env.JOWCM_NOTIFICATION_ENABLED;
+  delete process.env.JOWCM_SLACK_WEBHOOK_URL;
 });
 
 describe('recordingHandler', () => {
+  it('does not queue a notification for voicemails saved while notifications are disabled', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    const txClient = makeTxClient(null);
+    connectMock.mockResolvedValue(txClient);
+
+    const req = makeReq({
+      From: '+15551234567',
+      RecordingUrl: 'https://api.twilio.com/recording/RE-DISABLED',
+      RecordingDuration: '12',
+      RecordingSid: 'RE-DISABLED',
+    });
+    const res = makeRes();
+
+    await recordingHandler(req, res);
+
+    const insertCall = txClient.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO voicemails'));
+    expect(insertCall?.[1]).toEqual(expect.arrayContaining(['not_requested']));
+  });
   it('persists a new voicemail even when the AzuraCast handoff fails', async () => {
     addToPlaylistMock.mockRejectedValue(new Error('watch folder unavailable'));
     queryMock.mockResolvedValue({ rows: [] }); // outer duplicate-check: no existing row

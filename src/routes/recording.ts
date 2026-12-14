@@ -8,7 +8,7 @@ import { sendConfirmation } from '../services/twilio.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 import { addToPlaylist } from '../services/azurecast.js';
-import { notifyNewVoicemail } from '../services/voicemail-notifications.js';
+import { notifyNewVoicemail, isVoicemailNotificationEnabled } from '../services/voicemail-notifications.js';
 
 const VOICEMAIL_STORAGE_PATH = process.env.VOICEMAIL_STORAGE_PATH || '/var/voicemails';
 
@@ -99,7 +99,7 @@ async function persistVoicemail(params: {
         local_path,
         created_at,
         notification_status
-      ) VALUES ($1, $2, $3, $4, $5, $6, NOW(), 'pending')
+      ) VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
       RETURNING id, created_at`,
       [
         voiceNumber,
@@ -108,6 +108,7 @@ async function persistVoicemail(params: {
         params.recordingUrl,
         parseInt(params.recordingDuration || '0', 10),
         localPath,
+        isVoicemailNotificationEnabled() ? 'pending' : 'not_requested',
       ]
     );
 

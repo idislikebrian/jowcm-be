@@ -8,7 +8,7 @@ interface NewVoicemailNotification {
   createdAt?: Date;
 }
 
-function isEnabled(): boolean {
+export function isVoicemailNotificationEnabled(): boolean {
   return process.env.JOWCM_NOTIFICATION_ENABLED === 'true' && Boolean(process.env.JOWCM_SLACK_WEBHOOK_URL);
 }
 
@@ -58,7 +58,7 @@ async function sendSlack(message: string): Promise<void> {
  * request path.
  */
 export async function notifyNewVoicemail(voicemail: NewVoicemailNotification): Promise<void> {
-  if (!isEnabled()) {
+  if (!isVoicemailNotificationEnabled()) {
     logEvent('voicemail_notification_skipped', {
       voicemail_id: voicemail.voicemailId,
       reason: 'disabled_or_unconfigured',
