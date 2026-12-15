@@ -2,13 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
 
 const queryMock = vi.fn();
-vi.mock('../src/db/client.js', () => ({ default: { query: (...a: unknown[]) => queryMock(...a) } }));
+// STOP/START writes run in a transaction under the per-number lock, so the mock pool also needs connect().
+vi.mock('../src/db/client.js', () => ({
+  default: {
+    query: (...a: unknown[]) => queryMock(...a),
+    connect: async () => ({ query: (...a: unknown[]) => queryMock(...a), release: () => {}, on: () => {}, removeListener: () => {} }),
+  },
+}));
 
 const createMock = vi.fn();
 vi.mock('twilio', () => ({ default: () => ({ messages: { create: (...a: unknown[]) => createMock(...a) } }) }));
 
 const { buildConfirmationBody, sendConfirmation } = await import('../src/services/twilio.js');
-const { applyStatusCallback } = await import('../src/services/sms-messages.js');
+const { applyStatusCallback, isSmsSentCompatActive, smsSentCompatUntil, SMS_SENT_COMPAT_DEFAULT_UNTIL } = await import('../src/services/sms-messages.js');
 const { default: messageStatusHandler } = await import('../src/routes/message-status.js');
 const { default: smsInboundHandler, classifyInbound } = await import('../src/routes/sms-inbound.js');
 
@@ -19,7 +25,7 @@ const logs = () => vi.spyOn(console, 'log').mockImplementation(() => {});
 beforeEach(() => {
   queryMock.mockReset();
   createMock.mockReset().mockResolvedValue({ sid: 'SM1', status: 'queued' });
-  process.env.PUBLIC_BASE_URL = 'https://api.example.test/';
+  process.env.PUBLIC_BASE_URL = 'https://api.example.test';
   process.env.TWILIO_PHONE_NUMBER = '+16016887433';
   delete process.env.TWILIO_MESSAGING_SERVICE_SID;
 });
@@ -70,15 +76,55 @@ describe('sendConfirmation', () => {
     await expect(sendConfirmation('+15551234567', 7, 1)).resolves.toBeUndefined();
   });
 
-  it('logs sms_accepted, never the misleading sms_sent', async () => {
+  it('logs sms_accepted (delivered:false) plus the DEPRECATED sms_sent that says it only means accepted', async () => {
+    const spy = logs();
+    queryMock.mockResolvedValue({ rows: [] });
+    await sendConfirmation('+15551234567', 7, 4);
+    const events = spy.mock.calls.map((c) => JSON.parse(String(c[0])));
+    const accepted = events.find((e) => e.event === 'sms_accepted');
+    const legacy = events.find((e) => e.event === 'sms_sent');
+    expect(accepted).toMatchObject({ delivered: false, voice_number: 7 });
+    expect(legacy).toMatchObject({
+      deprecated: true,
+      meaning: 'provider_accepted_not_delivered',
+      use_instead: 'sms_delivered or sms_failed',
+      voice_number: 7,
+      streak_count: 4,
+    });
+    expect(legacy.removal_after).toMatch(/^2027-01-31T/);
+    expect(JSON.stringify(events)).not.toContain('+15551234567'); // masked everywhere
+    spy.mockRestore();
+  });
+
+  it('refuses to send at all when PUBLIC_BASE_URL is malformed (an untracked text is not allowed)', async () => {
+    process.env.PUBLIC_BASE_URL = 'https://api.example.test/';
+    await expect(sendConfirmation('+15551234567', 7, 1)).rejects.toThrow(/PUBLIC_BASE_URL/);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('sms_sent deprecation window (bounded)', () => {
+  const until = new Date(SMS_SENT_COMPAT_DEFAULT_UNTIL);
+  it('is active up to the end date and inactive after it', () => {
+    expect(isSmsSentCompatActive(new Date('2026-12-15T00:00:00Z'), until)).toBe(true);
+    expect(isSmsSentCompatActive(new Date('2027-01-31T23:59:59Z'), until)).toBe(true);
+    expect(isSmsSentCompatActive(new Date('2027-02-01T00:00:00Z'), until)).toBe(false);
+  });
+  it('the end date can be overridden, and a garbage override falls back to the default', () => {
+    expect(smsSentCompatUntil('2027-03-01T00:00:00Z').toISOString()).toBe('2027-03-01T00:00:00.000Z');
+    expect(smsSentCompatUntil('not a date').toISOString()).toBe('2027-01-31T23:59:59.000Z');
+    expect(smsSentCompatUntil(undefined).toISOString()).toBe('2027-01-31T23:59:59.000Z');
+  });
+  it('after the window, only sms_accepted is emitted', async () => {
+    process.env.SMS_SENT_COMPAT_UNTIL = '2020-01-01T00:00:00Z';
     const spy = logs();
     queryMock.mockResolvedValue({ rows: [] });
     await sendConfirmation('+15551234567', 7, 1);
-    const out = spy.mock.calls.map((c) => String(c[0])).join('\n');
-    expect(out).toContain('"event":"sms_accepted"');
-    expect(out).not.toContain('sms_sent');
-    expect(out).not.toContain('+15551234567'); // masked
+    const names = spy.mock.calls.map((c) => JSON.parse(String(c[0])).event);
+    expect(names).toContain('sms_accepted');
+    expect(names).not.toContain('sms_sent');
     spy.mockRestore();
+    delete process.env.SMS_SENT_COMPAT_UNTIL;
   });
 });
 
@@ -158,11 +204,14 @@ describe('inbound SMS', () => {
 
   it('STOP adds to the suppression list; START removes it; other text touches nothing', async () => {
     queryMock.mockResolvedValue({ rows: [] });
+    const sqls = () => queryMock.mock.calls.map((c) => String(c[0]));
     await smsInboundHandler(req({ From: '+15551234567', Body: 'STOP' }), makeRes());
-    expect(String(queryMock.mock.calls[0][0])).toContain('INSERT INTO sms_suppressions');
+    expect(sqls().some((q) => q.includes('INSERT INTO sms_suppressions'))).toBe(true);
+    // ...and it took the shared per-number lock first
+    expect(sqls().findIndex((q) => q.includes('pg_advisory_xact_lock'))).toBeLessThan(sqls().findIndex((q) => q.includes('INSERT INTO sms_suppressions')));
     queryMock.mockClear();
     await smsInboundHandler(req({ From: '+15551234567', Body: 'START' }), makeRes());
-    expect(String(queryMock.mock.calls[0][0])).toContain('DELETE FROM sms_suppressions');
+    expect(sqls().some((q) => q.includes('DELETE FROM sms_suppressions'))).toBe(true);
     queryMock.mockClear();
     await smsInboundHandler(req({ From: '+15551234567', Body: 'random' }), makeRes());
     expect(queryMock).not.toHaveBeenCalled();

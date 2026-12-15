@@ -3,8 +3,8 @@ import pool from '../db/client.js';
 import { logEvent } from '../utils/logEvent.js';
 import { maskPhone } from '../utils/maskPhone.js';
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+export const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+export const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 
 export interface UserStreakState {
   phoneNumber: string;

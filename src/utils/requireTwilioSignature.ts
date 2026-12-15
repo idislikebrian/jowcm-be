@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { validateTwilioWebhook } from './validateTwilio.js';
 import { logEvent } from './logEvent.js';
+import { parsePublicBaseUrl } from '../config/public-base-url.js';
 
 /**
  * Mandatory Twilio webhook authentication. Fails CLOSED:
@@ -8,19 +9,20 @@ import { logEvent } from './logEvent.js';
  * - missing X-Twilio-Signature header             -> 403
  * - signature does not match                      -> 403
  *
- * The signed URL is built from the fixed PUBLIC_BASE_URL plus the original path
+ * PUBLIC_BASE_URL must be a strictly valid HTTPS origin (see config/public-base-url.ts).
+ * The signed URL is built from that fixed origin plus the original path
  * and query, never from client-controlled Host / X-Forwarded-* headers. It must
  * equal, character for character, the URL configured in Twilio.
  */
 export function requireTwilioSignature(req: Request, res: Response, next: NextFunction): void {
   const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const baseUrl = process.env.PUBLIC_BASE_URL;
+  const base = parsePublicBaseUrl(process.env.PUBLIC_BASE_URL);
 
-  if (!authToken || !baseUrl) {
+  if (!authToken || !base.ok) {
     logEvent('twilio_signature_misconfigured', {
       path: req.path,
       missing_auth_token: !authToken,
-      missing_public_base_url: !baseUrl,
+      public_base_url_problem: base.ok ? undefined : base.reason,
     });
     res.status(503).send('Service unavailable');
     return;
@@ -33,7 +35,7 @@ export function requireTwilioSignature(req: Request, res: Response, next: NextFu
     return;
   }
 
-  const url = `${baseUrl.replace(/\/+$/, '')}${req.originalUrl}`;
+  const url = `${base.origin}${req.originalUrl}`;
 
   let valid = false;
   try {

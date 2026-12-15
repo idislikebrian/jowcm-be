@@ -4,9 +4,9 @@ import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 import { maskPhone } from '../utils/maskPhone.js';
 
-const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'REVOKE', 'OPTOUT']);
-const START_WORDS = new Set(['START', 'YES', 'UNSTOP']);
-const HELP_WORDS = new Set(['HELP', 'INFO']);
+export const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'REVOKE', 'OPTOUT']);
+export const START_WORDS = new Set(['START', 'YES', 'UNSTOP']);
+export const HELP_WORDS = new Set(['HELP', 'INFO']);
 
 export type InboundKind = 'stop' | 'start' | 'help' | 'other';
 

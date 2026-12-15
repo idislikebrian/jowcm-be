@@ -3,6 +3,7 @@ import pool from '../db/client.js';
 import { withTimeout } from '../utils/withTimeout.js';
 import { checkWatchFolderWritable } from './azurecast.js';
 import { getSchedulerStatus } from './playlist-cron.js';
+import { describePublicBaseUrl } from '../config/public-base-url.js';
 
 const CHECK_TIMEOUT_MS = 3000;
 
@@ -41,10 +42,11 @@ function checkTwilioConfig(): ComponentCheck {
   const hasToken = !!process.env.TWILIO_AUTH_TOKEN;
 
   if (hasSid && hasToken) {
-    // Webhook signature validation is mandatory and is verified against PUBLIC_BASE_URL.
-    // Without it every Twilio webhook returns 503, i.e. the hotline cannot take calls.
-    if (!process.env.PUBLIC_BASE_URL) {
-      return { status: 'error', message: 'PUBLIC_BASE_URL is not set: Twilio webhooks will be rejected' };
+    // Webhook signature validation is mandatory and verified against PUBLIC_BASE_URL.
+    // If it is missing or malformed every Twilio webhook returns 503: the hotline cannot take calls.
+    const base = describePublicBaseUrl();
+    if (base.status === 'error') {
+      return { status: 'error', message: `${base.reason}: Twilio webhooks will be rejected` };
     }
     return { status: 'ok' };
   }

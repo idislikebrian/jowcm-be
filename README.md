@@ -256,3 +256,15 @@ Private — Journaling Outdoors Would Cure Me project
 ## Contact
 
 For issues: Open a GitHub issue or ping @june---nbeta on Farcaster/BlueSky
+
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm test` | Unit tests (mocks) |
+| `TEST_DATABASE_URL=postgresql://…/<name containing "test"> npm run test:integration` | Real-Postgres STOP/send race tests (refuses non-test databases) |
+| `npm run check:config` | Pre-deploy env check (strict `PUBLIC_BASE_URL`, token, sender) |
+| `scripts/runbook-rehearsal.sh` | Rehearses backup → migrate → verify → rollback → restore on a throwaway local Postgres |
+| `npx tsx scripts/write-contract.ts` | Regenerate `compliance/contract.json` (shared with the website repo) |
+
+See `docs/RUNBOOK-SMS-CONSENT-MIGRATION.md` for the migration, backup and rollback procedure.

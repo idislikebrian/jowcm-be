@@ -69,3 +69,27 @@ Event field rename: `phone_number` -> `phone` (masked) on `voicemail_persisted`,
 - `sms_sent` is removed with no overlap period. Before deploy, migrate any alert or dashboard keyed on it to `sms_accepted` / `sms_delivered` / `sms_failed`.
 - A failed STOP/START suppression write returns 500 so it is visible and retryable.
 - A caller who texted STOP and later presses 1 is still suppressed by us (and blocked by Twilio) until they text START.
+
+## Second-review hardening (STOP race, base URL, event semantics)
+
+**STOP vs. outbound send.** A check-then-send sequence can lose a race: STOP commits between the consent check and the Twilio call and the caller still gets a text.
+Every send now goes through `dispatchConfirmation`, and every STOP/START write goes through the same per-number
+`pg_advisory_xact_lock` (`src/services/phone-lock.ts`). Under that lock the dispatcher re-reads consent, suppression and
+"already texted for this call", calls Twilio, records the message, and only then commits. A concurrent STOP therefore either commits first
+(the send is skipped) or waits for the in-flight send to finish (the text legitimately preceded the STOP). Waits are bounded
+(dispatch 10 s, STOP 15 s, Twilio request timeout 10 s); on any timeout or error **no text is sent** and a STOP write
+returns 500 so Twilio retries it. Proven against a real Postgres in `tests/integration/sms-race.integration.test.ts`
+(`TEST_DATABASE_URL=…_test npm run test:integration`), including a 60-iteration randomised stress check and mutation checks.
+START lifts our own STOP suppression only. It never creates consent: a text still requires pressing 1 on that call.
+
+**`PUBLIC_BASE_URL`.** Must be a canonical HTTPS origin (`https://host`, no path, trailing slash, query, credentials, IP literal or single-label host;
+`http` only for loopback outside production). A bad value makes every webhook return 503, refuses to send any SMS, logs
+`[FATAL-CONFIG]` with the specific reason at boot, and turns `/health` → `checks.twilio` to `error`. `npm run check:config` reports it before deploy.
+
+**Accepted is not delivered.** `sms_accepted` (Twilio queued it) and `sms_delivered`/`sms_failed` (status callback) are the real events.
+The legacy `sms_sent` is still emitted, flagged `deprecated:true, meaning:"provider_accepted_not_delivered"`, until `SMS_SENT_COMPAT_UNTIL`
+(default `2027-01-31T23:59:59Z`, **a proposal: owner to confirm**), after which it stops automatically. It carries a masked `phone` field only (the old full-number field is gone).
+
+**Public claims are pinned to code.** `compliance/contract.json` is generated from the code (`npx tsx scripts/write-contract.ts`);
+`tests/compliance-contract.test.ts` fails if it drifts from the real consent script, SMS template, keywords, streak thresholds or recording limit.
+The website repo holds a byte-identical copy and verifies its rendered pages against it.

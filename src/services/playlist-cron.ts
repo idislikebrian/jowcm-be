@@ -1,3 +1,4 @@
+import { logEvent } from '../utils/logEvent.js';
 const AZURECAST_API_URL = process.env.AZURECAST_API_URL || 'https://stream.journalingoutdoorswouldcureme.live';
 const AZURECAST_API_KEY = process.env.AZURECAST_API_KEY || '';
 const AZURECAST_STATION_ID = process.env.AZURECAST_STATION_ID || '1';
@@ -106,7 +107,7 @@ export async function runPlaylistAssignment(): Promise<void> {
         await assignToPlaylist(file.id);
         console.log(`[PlaylistCron] Assigned "${fileName}" to playlist ${AZURECAST_PLAYLIST_ID}`);
       } catch (err) {
-        console.error(`[PlaylistCron] Failed to assign "${fileName}":`, err);
+        logEvent('playlist_assign_failed', { file: fileName, error: err instanceof Error ? err.message : String(err) });
       }
     }
 
@@ -115,7 +116,7 @@ export async function runPlaylistAssignment(): Promise<void> {
     lastError = null;
   } catch (err) {
     lastError = err instanceof Error ? err.message : String(err);
-    console.error('[PlaylistCron] Job failed:', err);
+    logEvent('playlist_cron_failed', { error: err instanceof Error ? err.message : String(err) });
   }
 }
 

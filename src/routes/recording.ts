@@ -3,8 +3,7 @@ import { PoolClient } from 'pg';
 import pool from '../db/client.js';
 import { downloadAudio } from '../services/storage.js';
 import { updateUserStreak } from '../services/user-streak.js';
-import { sendConfirmation } from '../services/twilio.js';
-import { hasValidSmsConsent } from '../services/sms-consent.js';
+import { dispatchConfirmation } from '../services/sms-dispatch.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 import { maskPhone } from '../utils/maskPhone.js';
@@ -196,7 +195,7 @@ export default async function recordingHandler(req: Request, res: Response): Pro
     const { From, CallSid, RecordingUrl, RecordingDuration, RecordingSid } = req.body;
 
     if (!RecordingUrl || !RecordingSid) {
-      console.error('Missing required fields:', { RecordingUrl, RecordingSid });
+      logEvent('recording_missing_fields', { call_sid: CallSid, has_recording_url: Boolean(RecordingUrl), has_recording_sid: Boolean(RecordingSid) });
       res.status(400).send('Bad Request');
       return;
     }
@@ -274,13 +273,15 @@ export default async function recordingHandler(req: Request, res: Response): Pro
       try {
         const userState = await updateUserStreak(normalizedPhoneNumber, new Date());
         try {
-          // Consent gate: a text goes out only if THIS call has a stored opt-in.
-          // Callers who declined (or never answered) keep the full voicemail flow.
-          if (await hasValidSmsConsent(CallSid, normalizedPhoneNumber)) {
-            await sendConfirmation(normalizedPhoneNumber, voiceNumber, userState.streakCount, { callSid: CallSid });
-          } else {
-            logEvent('sms_skipped_no_consent', { call_sid: CallSid, voice_number: voiceNumber });
-          }
+          // The dispatcher re-checks consent, STOP suppression and one-text-per-call under a
+          // per-number lock, so a concurrent STOP cannot be missed. Decliners keep the full
+          // voicemail flow and simply get no text.
+          await dispatchConfirmation({
+            callSid: CallSid,
+            phoneNumber: normalizedPhoneNumber,
+            voiceNumber,
+            streakCount: userState.streakCount,
+          });
         } catch (err) {
           logEvent('sms_failure', {
             call_sid: CallSid,

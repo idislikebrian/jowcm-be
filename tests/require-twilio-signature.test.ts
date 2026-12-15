@@ -42,9 +42,20 @@ describe('requireTwilioSignature (mandatory, fail-closed)', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('tolerates a trailing slash on PUBLIC_BASE_URL', () => {
-    process.env.PUBLIC_BASE_URL = `${BASE}/`;
-    expect(run({ signature: sign('/sms-consent') }).next).toHaveBeenCalledTimes(1);
+  it.each([
+    ['trailing slash', `${BASE}/`],
+    ['http for a public host', 'http://api.example.test'],
+    ['path', `${BASE}/v1`],
+    ['query', `${BASE}?x=1`],
+    ['credentials', 'https://user:pw@api.example.test'],
+    ['no scheme', 'api.example.test'],
+    ['uppercase host', 'https://API.example.test'],
+    ['surrounding whitespace', ` ${BASE}`],
+  ])('malformed PUBLIC_BASE_URL (%s) is rejected with 503 even when the signature is otherwise right', (_n, bad) => {
+    process.env.PUBLIC_BASE_URL = bad;
+    const { res, next } = run({ signature: sign('/sms-consent') });
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('signs the query string too', () => {

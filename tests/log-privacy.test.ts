@@ -8,10 +8,8 @@ vi.mock('../src/db/client.js', () => ({
 }));
 vi.mock('../src/services/storage.js', () => ({ downloadAudio: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../src/services/azurecast.js', () => ({ addToPlaylist: vi.fn().mockResolvedValue(undefined) }));
-const hasConsentMock = vi.fn();
-vi.mock('../src/services/sms-consent.js', () => ({ hasValidSmsConsent: (...a: unknown[]) => hasConsentMock(...a) }));
-const sendMock = vi.fn();
-vi.mock('../src/services/twilio.js', () => ({ sendConfirmation: (...a: unknown[]) => sendMock(...a) }));
+const sendMock = vi.fn(); // stands in for the dispatcher (which wraps the Twilio send)
+vi.mock('../src/services/sms-dispatch.js', () => ({ dispatchConfirmation: (...a: unknown[]) => sendMock(...a) }));
 
 const { logEvent } = await import('../src/utils/logEvent.js');
 const { redactPhoneNumbers, maskPhone } = await import('../src/utils/maskPhone.js');
@@ -26,7 +24,7 @@ beforeEach(() => {
   lines = [];
   vi.spyOn(console, 'log').mockImplementation((...a) => { lines.push(a.map(String).join(' ')); });
   vi.spyOn(console, 'error').mockImplementation((...a) => { lines.push(a.map(String).join(' ')); });
-  [queryMock, connectMock, hasConsentMock, sendMock].forEach((m) => m.mockReset());
+  [queryMock, connectMock, sendMock].forEach((m) => m.mockReset());
   sendMock.mockResolvedValue(undefined);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -37,6 +35,17 @@ describe('redaction primitives', () => {
   it('masks E.164 and bare numbers inside provider error text', () => {
     expect(redactPhoneNumbers(`The 'To' number ${NUMBER} is not a valid phone number`)).toBe("The 'To' number ***4567 is not a valid phone number");
     expect(redactPhoneNumbers(`bad number ${BARE}.`)).toBe('bad number ***4567.');
+  });
+  it.each([
+    ['(555) 123-4567', 'called (555) 123-4567 today'],
+    ['555-123-4567', 'called 555-123-4567.'],
+    ['555.123.4567', 'n 555.123.4567'],
+    ['+1 555 123 4567', 'to +1 555 123 4567 failed'],
+    ['+1 (555) 123-4567', 'to +1 (555) 123-4567 failed'],
+  ])('masks the written form %s', (num, text) => {
+    const out = redactPhoneNumbers(text);
+    expect(out).not.toContain(num);
+    expect(out).toContain('***4567');
   });
   it('never alters SIDs, timestamps or short numbers', () => {
     const safe = 'CA0123456789abcdef0123456789abcdef RE9876543210fedcba SM1234567890123456 2026-12-15T15:20:33.698Z Voice 12345';
@@ -82,7 +91,6 @@ describe('real flows never log a full number', () => {
   });
 
   it('happy path with opted-in caller (persist, user_created, send)', async () => {
-    hasConsentMock.mockResolvedValue(true);
     await recordingHandler(makeReq(body), makeRes());
     expect(sendMock).toHaveBeenCalled();
     expect(lines.some((l) => l.includes('voicemail_persisted'))).toBe(true);
@@ -91,7 +99,6 @@ describe('real flows never log a full number', () => {
   });
 
   it('a Twilio error whose message embeds the number (e.g. 21211) is masked', async () => {
-    hasConsentMock.mockResolvedValue(true);
     sendMock.mockRejectedValue(new Error(`The 'To' number ${NUMBER} is not a valid phone number.`));
     await recordingHandler(makeReq(body), makeRes());
     expect(lines.some((l) => l.includes('sms_failure'))).toBe(true);

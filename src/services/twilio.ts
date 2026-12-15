@@ -1,21 +1,16 @@
 import twilio from 'twilio';
 import { logEvent } from '../utils/logEvent.js';
 import { recordAccepted } from './sms-messages.js';
+import { parsePublicBaseUrl } from '../config/public-base-url.js';
 
-const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+// Bounded so a hung API call cannot hold the per-number send lock (and block STOP) for long.
+export const TWILIO_REQUEST_TIMEOUT_MS = 10_000;
+const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN, {
+  timeout: TWILIO_REQUEST_TIMEOUT_MS,
+});
 
-/**
- * Fixed template. Matches the campaign sample messages exactly: brand
- * identification, the product line, rates, opt-out and help instructions.
- * Only the two numbers vary. About 100 characters, always one GSM-7 segment.
- * How streaks work (24-48h window) is explained on the website, not in the text.
- */
-export function buildConfirmationBody(voiceNumber: number, streakCount: number): string {
-  return (
-    `JOWCM: Voice #${voiceNumber} received. Streak: ${streakCount}. ` +
-    'Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
-  );
-}
+export { buildConfirmationBody } from './sms-template.js';
+import { buildConfirmationBody } from './sms-template.js';
 
 /**
  * Sends the confirmation. CALLERS MUST verify consent first (hasValidSmsConsent);
@@ -31,21 +26,22 @@ export async function sendConfirmation(
   context: { callSid?: string } = {}
 ): Promise<void> {
   const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
-  const baseUrl = process.env.PUBLIC_BASE_URL?.replace(/\/+$/, '');
+
+  // Never send a message whose delivery we could not track: refuse on a bad origin.
+  const base = parsePublicBaseUrl(process.env.PUBLIC_BASE_URL);
+  if (!base.ok) {
+    throw new Error(`Refusing to send: ${base.reason}`);
+  }
 
   const sender = messagingServiceSid
     ? { messagingServiceSid }
     : { from: process.env.TWILIO_PHONE_NUMBER };
 
-  if (!baseUrl) {
-    logEvent('sms_status_callback_disabled', { reason: 'missing_public_base_url' });
-  }
-
   const message = await client.messages.create({
     body: buildConfirmationBody(voiceNumber, streakCount),
     to: phoneNumber,
     ...sender,
-    ...(baseUrl ? { statusCallback: `${baseUrl}/twilio/message-status` } : {}),
+    statusCallback: `${base.origin}/twilio/message-status`,
   });
 
   // The API accepted the message. That is NOT delivery; the status callback reports that.
@@ -56,6 +52,7 @@ export async function sendConfirmation(
       voiceNumber,
       to: phoneNumber,
       apiStatus: message.status ?? 'accepted',
+      streakCount,
     });
   } catch (err) {
     logEvent('sms_tracking_failed', {

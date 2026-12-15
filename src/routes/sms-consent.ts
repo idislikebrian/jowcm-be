@@ -3,12 +3,15 @@ import { isSuppressed, recordConsentDecision } from '../services/sms-consent.js'
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 
+/** Recording length limit, also stated publicly on the website. */
+export const RECORDING_MAX_SECONDS = 60;
+
 function recordTwiml(confirmation: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say>${confirmation} Leave your message after the tone. You have 60 seconds. Press pound when you are done.</Say>
+  <Say>${confirmation} Leave your message after the tone. You have ${RECORDING_MAX_SECONDS} seconds. Press pound when you are done.</Say>
   <Record
-    maxLength="60"
+    maxLength="${RECORDING_MAX_SECONDS}"
     action="/recording-complete"
     method="POST"
     playBeep="true"

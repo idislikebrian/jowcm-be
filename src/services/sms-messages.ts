@@ -17,13 +17,36 @@ const rankSql = (col: string) =>
 
 export const isKnownStatus = (s: string): boolean => s in STATUS_RANK;
 
-/** Called when the Twilio API accepts the message. Acceptance is NOT delivery. */
+/**
+ * Deprecated compatibility window for the legacy `sms_sent` log event.
+ * `sms_sent` was logged when Twilio's API ACCEPTED a message and was widely read as
+ * "delivered". It is kept, flagged deprecated, until this date so existing alerts keep
+ * working while they migrate. After it, the event is no longer emitted. Override with
+ * SMS_SENT_COMPAT_UNTIL (ISO date). The date below is a proposal for the owner to confirm.
+ */
+export const SMS_SENT_COMPAT_DEFAULT_UNTIL = '2027-01-31T23:59:59Z';
+
+export function smsSentCompatUntil(raw: string | undefined = process.env.SMS_SENT_COMPAT_UNTIL): Date {
+  const parsed = raw ? new Date(raw) : null;
+  return parsed && !Number.isNaN(parsed.getTime()) ? parsed : new Date(SMS_SENT_COMPAT_DEFAULT_UNTIL);
+}
+
+export function isSmsSentCompatActive(now: Date = new Date(), until: Date = smsSentCompatUntil()): boolean {
+  return now.getTime() <= until.getTime();
+}
+
+/**
+ * Called when the Twilio API accepts the message.
+ * ACCEPTED means Twilio queued it. It does NOT mean it reached the handset:
+ * only `sms_delivered` (status callback) means delivered.
+ */
 export async function recordAccepted(params: {
   messageSid: string;
   callSid?: string;
   voiceNumber: number;
   to: string;
   apiStatus: string;
+  streakCount?: number;
 }): Promise<void> {
   await pool.query(
     `INSERT INTO sms_messages (message_sid, call_sid, voice_number, to_number, status)
@@ -39,7 +62,22 @@ export async function recordAccepted(params: {
     voice_number: params.voiceNumber,
     phone: maskPhone(params.to),
     api_status: params.apiStatus,
+    delivered: false,
   });
+
+  if (isSmsSentCompatActive()) {
+    logEvent('sms_sent', {
+      deprecated: true,
+      meaning: 'provider_accepted_not_delivered',
+      use_instead: 'sms_delivered or sms_failed',
+      removal_after: smsSentCompatUntil().toISOString(),
+      message_sid: params.messageSid,
+      call_sid: params.callSid,
+      voice_number: params.voiceNumber,
+      streak_count: params.streakCount,
+      phone: maskPhone(params.to),
+    });
+  }
 }
 
 /**
