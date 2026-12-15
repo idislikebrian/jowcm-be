@@ -2,11 +2,11 @@ import { Request, Response } from 'express';
 import { PoolClient } from 'pg';
 import pool from '../db/client.js';
 import { downloadAudio } from '../services/storage.js';
-import { validateTwilioWebhook } from '../utils/validateTwilio.js';
 import { updateUserStreak } from '../services/user-streak.js';
-import { sendConfirmation } from '../services/twilio.js';
+import { dispatchConfirmation } from '../services/sms-dispatch.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
+import { maskPhone } from '../utils/maskPhone.js';
 import { addToPlaylist } from '../services/azurecast.js';
 import { notifyNewVoicemail, isVoicemailNotificationEnabled } from '../services/voicemail-notifications.js';
 
@@ -117,7 +117,7 @@ async function persistVoicemail(params: {
     logEvent('voicemail_persisted', {
       recording_sid: params.recordingSid,
       voice_number: voiceNumber,
-      phone_number: params.phoneNumber,
+      phone: maskPhone(params.phoneNumber),
       local_path: localPath,
     });
 
@@ -165,6 +165,12 @@ async function handOffToAzuracast(params: {
   }
 }
 
+const ANONYMOUS_FROM = new Set(['anonymous', 'private', 'restricted', 'unavailable', 'unknown', 'blocked']);
+
+function classifyUnusableFrom(raw: unknown): 'anonymous' | 'malformed' {
+  return typeof raw === 'string' && ANONYMOUS_FROM.has(raw.trim().toLowerCase()) ? 'anonymous' : 'malformed';
+}
+
 function twimlResponse(): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
@@ -176,40 +182,20 @@ function twimlResponse(): string {
 /**
  * POST /recording-complete
  * Handles recording completion from Twilio
- * - Validates Twilio signature
  * - Atomically increments counter
  * - Downloads audio file
  * - Saves to database
- * - Sends SMS confirmation (best effort)
+ * - Sends SMS confirmation only with stored per-call consent (best effort)
  */
 export default async function recordingHandler(req: Request, res: Response): Promise<void> {
   try {
-    // 1. Validate Twilio signature (skip if no webhook secret configured)
-    const authToken = process.env.TWILIO_AUTH_TOKEN || '';
-    const signature = req.headers['x-twilio-signature'] as string || '';
-    
-    // Use X-Forwarded-Proto and X-Forwarded-Host for proxied requests
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-    const host = req.headers['x-forwarded-host'] || req.get('host');
-    const url = `${protocol}://${host}${req.originalUrl}`;
-
-    // Only validate if we have a signature and auth token
-    if (signature && authToken) {
-      const isValid = validateTwilioWebhook(authToken, signature, url, req.body);
-      if (!isValid) {
-        console.error('Invalid Twilio signature');
-        res.status(403).send('Forbidden');
-        return;
-      }
-    } else {
-      console.log('Skipping Twilio signature validation (no signature or auth token)');
-    }
+    // 1. Twilio signature is enforced by requireTwilioSignature middleware (fail-closed).
 
     // 2. Extract data from request body
-    const { From, RecordingUrl, RecordingDuration, RecordingSid } = req.body;
+    const { From, CallSid, RecordingUrl, RecordingDuration, RecordingSid } = req.body;
 
     if (!RecordingUrl || !RecordingSid) {
-      console.error('Missing required fields:', { RecordingUrl, RecordingSid });
+      logEvent('recording_missing_fields', { call_sid: CallSid, has_recording_url: Boolean(RecordingUrl), has_recording_sid: Boolean(RecordingSid) });
       res.status(400).send('Bad Request');
       return;
     }
@@ -287,26 +273,42 @@ export default async function recordingHandler(req: Request, res: Response): Pro
       try {
         const userState = await updateUserStreak(normalizedPhoneNumber, new Date());
         try {
-          await sendConfirmation(normalizedPhoneNumber, voiceNumber, userState.streakCount);
+          // The dispatcher re-checks consent, STOP suppression and one-text-per-call under a
+          // per-number lock, so a concurrent STOP cannot be missed. Decliners keep the full
+          // voicemail flow and simply get no text.
+          await dispatchConfirmation({
+            callSid: CallSid,
+            phoneNumber: normalizedPhoneNumber,
+            voiceNumber,
+            streakCount: userState.streakCount,
+          });
         } catch (err) {
           logEvent('sms_failure', {
-            phone_number: normalizedPhoneNumber,
+            call_sid: CallSid,
+            voice_number: voiceNumber,
+            phone: maskPhone(normalizedPhoneNumber),
             error: err instanceof Error ? err.message : String(err),
           });
         }
       } catch (err) {
         logEvent('streak_update_failed', {
-          phone_number: normalizedPhoneNumber,
+          call_sid: CallSid,
+          sms_not_attempted: true,
+          phone: maskPhone(normalizedPhoneNumber),
           error: err instanceof Error ? err.message : String(err),
         });
       }
     } else if (From) {
+      // Never log the raw value: log only what kind of unusable value it was.
       logEvent('phone_number_skipped', {
-        raw_from: From,
+        call_sid: CallSid,
         reason: 'unusable_phone_number',
+        from_kind: classifyUnusableFrom(From),
+        from_length: String(From).length,
       });
     } else {
       logEvent('phone_number_skipped', {
+        call_sid: CallSid,
         reason: 'missing_from',
       });
     }
@@ -315,7 +317,13 @@ export default async function recordingHandler(req: Request, res: Response): Pro
     res.send(twimlResponse());
 
   } catch (error) {
-    console.error('Error processing recording:', error);
+    logEvent('recording_processing_failed', {
+      call_sid: req.body?.CallSid,
+      recording_sid: req.body?.RecordingSid,
+      error: error instanceof Error ? error.message : String(error),
+      // Error text may embed query parameters or provider details; logEvent redacts phone numbers.
+      stack: error instanceof Error ? error.stack?.split('\n').slice(0, 6).join('\n') : undefined,
+    });
     // Return 200 to Twilio anyway so they don't retry indefinitely
     // But log the error for monitoring
     res.set('Content-Type', 'text/xml');

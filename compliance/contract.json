@@ -1,0 +1,27 @@
+{
+  "contractVersion": 1,
+  "consent": {
+    "scriptVersion": "voice-dtmf-v1",
+    "scriptText": "Thanks for calling Journaling Outdoors Would Cure Me. Your voicemail may be played publicly on our live radio stream. Optional text confirmation: J-O-W-C-M can send you one text message per call confirming your voicemail, with your voice number and streak. Message and data rates may apply. Reply STOP at any time to opt out, or HELP for help. To receive the text, press 1 now. To skip it, press 2 or just wait. Either way, you can still leave your message after the tone.",
+    "disclosureText": "Thanks for calling Journaling Outdoors Would Cure Me. Your voicemail may be played publicly on our live radio stream. Optional text confirmation: J-O-W-C-M can send you one text message per call confirming your voicemail, with your voice number and streak. Message and data rates may apply. Reply STOP at any time to opt out, or HELP for help.",
+    "promptText": "To receive the text, press 1 now. To skip it, press 2 or just wait. Either way, you can still leave your message after the tone."
+  },
+  "sms": {
+    "sampleVoiceNumber": 123,
+    "sampleStreak": 2,
+    "sampleBody": "JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.",
+    "singleSegmentMaxChars": 160,
+    "textsPerCall": 1,
+    "optOutKeyword": "STOP",
+    "helpKeyword": "HELP",
+    "resumeKeyword": "START",
+    "ratesPhrase": "Msg&data rates may apply"
+  },
+  "streak": {
+    "incrementAfterHours": 24,
+    "resetAtHours": 48
+  },
+  "recording": {
+    "maxSeconds": 60
+  }
+}

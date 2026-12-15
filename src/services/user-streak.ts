@@ -1,9 +1,10 @@
 import { PoolClient } from 'pg';
 import pool from '../db/client.js';
 import { logEvent } from '../utils/logEvent.js';
+import { maskPhone } from '../utils/maskPhone.js';
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+export const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+export const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 
 export interface UserStreakState {
   phoneNumber: string;
@@ -55,7 +56,7 @@ async function insertNewUser(client: PoolClient, phoneNumber: string, nowUtc: Da
     [phoneNumber, nowUtc]
   );
 
-  logEvent('user_created', { phone_number: phoneNumber });
+  logEvent('user_created', { phone: maskPhone(phoneNumber) });
   return mapState(result.rows[0]);
 }
 
@@ -103,7 +104,7 @@ export async function updateUserStreak(phoneNumber: string, nowUtc: Date): Promi
         nextStreakCount = existing.streak_count + 1;
         nextQualifiedAt = nowUtc;
         logEvent('streak_incremented', {
-          phone_number: phoneNumber,
+          phone: maskPhone(phoneNumber),
           previous_streak: existing.streak_count,
           streak_count: nextStreakCount,
         });
@@ -111,7 +112,7 @@ export async function updateUserStreak(phoneNumber: string, nowUtc: Date): Promi
         nextStreakCount = 1;
         nextQualifiedAt = nowUtc;
         logEvent('streak_reset', {
-          phone_number: phoneNumber,
+          phone: maskPhone(phoneNumber),
           previous_streak: existing.streak_count,
         });
       }
@@ -119,7 +120,7 @@ export async function updateUserStreak(phoneNumber: string, nowUtc: Date): Promi
 
     if (!isValidDate(lastQualifiedAt)) {
       logEvent('streak_reset', {
-        phone_number: phoneNumber,
+        phone: maskPhone(phoneNumber),
         previous_streak: existing.streak_count,
         reason: 'invalid_last_streak_qualified_at',
       });

@@ -1,23 +1,19 @@
 import { Request, Response } from 'express';
+import { CONSENT_DISCLOSURE_TEXT, CONSENT_GATHER_TIMEOUT_SECONDS, CONSENT_PROMPT_TEXT } from '../services/consent-script.js';
 
 /**
  * POST /voice
- * Returns TwiML to Twilio for handling incoming calls
- * Prompts caller to leave a message and records for up to 60 seconds
+ * Plays the SMS disclosure (uninterruptible), then the key prompt, then hands the keypress (or the
+ * timeout) to /sms-consent, which records the decision and starts the recording.
+ * Pressing nothing or 2 never blocks the voicemail.
  */
 export default function voiceHandler(req: Request, res: Response): void {
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say>Leave a message after the tone. You have 60 seconds.</Say>
-  <Record 
-    maxLength="60" 
-    action="/recording-complete" 
-    method="POST" 
-    playBeep="true" 
-    finishOnKey="#"
-  />
-  <Say>No recording received. Goodbye.</Say>
-  <Hangup/>
+  <Say>${CONSENT_DISCLOSURE_TEXT}</Say>
+  <Gather input="dtmf" numDigits="1" timeout="${CONSENT_GATHER_TIMEOUT_SECONDS}" action="/sms-consent" method="POST" actionOnEmptyResult="true">
+    <Say>${CONSENT_PROMPT_TEXT}</Say>
+  </Gather>
 </Response>`;
 
   res.set('Content-Type', 'text/xml');
