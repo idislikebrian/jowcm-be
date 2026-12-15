@@ -2,6 +2,12 @@
   "name": "jowcm-hotline-server",
   "version": "1.0.0",
   "description": "JOWCM Raw Hotline - Twilio voice call handler",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "overrides": {
+    "proxy-addr": "2.0.8"
+  },
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
