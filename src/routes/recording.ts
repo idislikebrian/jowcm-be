@@ -7,6 +7,7 @@ import { sendConfirmation } from '../services/twilio.js';
 import { hasValidSmsConsent } from '../services/sms-consent.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
+import { maskPhone } from '../utils/maskPhone.js';
 import { addToPlaylist } from '../services/azurecast.js';
 import { notifyNewVoicemail, isVoicemailNotificationEnabled } from '../services/voicemail-notifications.js';
 
@@ -117,7 +118,7 @@ async function persistVoicemail(params: {
     logEvent('voicemail_persisted', {
       recording_sid: params.recordingSid,
       voice_number: voiceNumber,
-      phone_number: params.phoneNumber,
+      phone: maskPhone(params.phoneNumber),
       local_path: localPath,
     });
 
@@ -163,6 +164,12 @@ async function handOffToAzuracast(params: {
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+const ANONYMOUS_FROM = new Set(['anonymous', 'private', 'restricted', 'unavailable', 'unknown', 'blocked']);
+
+function classifyUnusableFrom(raw: unknown): 'anonymous' | 'malformed' {
+  return typeof raw === 'string' && ANONYMOUS_FROM.has(raw.trim().toLowerCase()) ? 'anonymous' : 'malformed';
 }
 
 function twimlResponse(): string {
@@ -276,7 +283,9 @@ export default async function recordingHandler(req: Request, res: Response): Pro
           }
         } catch (err) {
           logEvent('sms_failure', {
-            phone_number: normalizedPhoneNumber,
+            call_sid: CallSid,
+            voice_number: voiceNumber,
+            phone: maskPhone(normalizedPhoneNumber),
             error: err instanceof Error ? err.message : String(err),
           });
         }
@@ -284,17 +293,21 @@ export default async function recordingHandler(req: Request, res: Response): Pro
         logEvent('streak_update_failed', {
           call_sid: CallSid,
           sms_not_attempted: true,
-          phone_number: normalizedPhoneNumber,
+          phone: maskPhone(normalizedPhoneNumber),
           error: err instanceof Error ? err.message : String(err),
         });
       }
     } else if (From) {
+      // Never log the raw value: log only what kind of unusable value it was.
       logEvent('phone_number_skipped', {
-        raw_from: From,
+        call_sid: CallSid,
         reason: 'unusable_phone_number',
+        from_kind: classifyUnusableFrom(From),
+        from_length: String(From).length,
       });
     } else {
       logEvent('phone_number_skipped', {
+        call_sid: CallSid,
         reason: 'missing_from',
       });
     }
@@ -303,7 +316,13 @@ export default async function recordingHandler(req: Request, res: Response): Pro
     res.send(twimlResponse());
 
   } catch (error) {
-    console.error('Error processing recording:', error);
+    logEvent('recording_processing_failed', {
+      call_sid: req.body?.CallSid,
+      recording_sid: req.body?.RecordingSid,
+      error: error instanceof Error ? error.message : String(error),
+      // Error text may embed query parameters or provider details; logEvent redacts phone numbers.
+      stack: error instanceof Error ? error.stack?.split('\n').slice(0, 6).join('\n') : undefined,
+    });
     // Return 200 to Twilio anyway so they don't retry indefinitely
     // But log the error for monitoring
     res.set('Content-Type', 'text/xml');

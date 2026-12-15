@@ -37,13 +37,13 @@ Public sign-up instructions (no login): https://journalingoutdoorswouldcureme.li
 
 <!-- samples:start -->
 ```
-JOWCM: Voice #123 received. Streak: 2. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
-JOWCM: Voice #45 received. Streak: 1. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
-JOWCM: Voice #200 received. Streak: 5. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
+JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
+JOWCM: Voice #45 received. Streak: 1. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
+JOWCM: Voice #200 received. Streak: 5. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
 ```
 <!-- samples:end -->
 
-The previous submission's sample 2 omitted "Call within 24h to keep it alive" and no sample matched the code. These do.
+The rejected submission's samples did not match the code (sample 2 differed from the others and none carried STOP/HELP). These are the production template, and the streak window is explained on the public `/sms` page rather than in the text.
 
 ## 4. Other fields
 

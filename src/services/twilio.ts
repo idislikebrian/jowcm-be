@@ -6,13 +6,14 @@ const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TO
 
 /**
  * Fixed template. Matches the campaign sample messages exactly: brand
- * identification, the product line, opt-out and help instructions, rates.
- * Only the two numbers vary. 136 characters for typical values, one GSM-7 segment.
+ * identification, the product line, rates, opt-out and help instructions.
+ * Only the two numbers vary. About 100 characters, always one GSM-7 segment.
+ * How streaks work (24-48h window) is explained on the website, not in the text.
  */
 export function buildConfirmationBody(voiceNumber: number, streakCount: number): string {
   return (
     `JOWCM: Voice #${voiceNumber} received. Streak: ${streakCount}. ` +
-    'Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
+    'Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
   );
 }
 

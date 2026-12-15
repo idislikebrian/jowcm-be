@@ -9,7 +9,7 @@ A voicemail hotline that transforms caller voices into a radio stream. Call → 
 1. **Inbound Call** — Twilio voice webhook answers
 2. **Recording** — Caller leaves up to 60 seconds of audio
 3. **Processing** — Audio downloads, voice number assigned, saved to DB
-4. **SMS (opt-in only)** — If the caller pressed 1 at the in-call prompt: "JOWCM: Voice #17 received. Streak: 2. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help."
+4. **SMS (opt-in only)** — If the caller pressed 1 at the in-call prompt: "JOWCM: Voice #17 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help."
 5. **Stream** — Audio file copied to Azurecast watch folder for broadcast
 
 ## Stack

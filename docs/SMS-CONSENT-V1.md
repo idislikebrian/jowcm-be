@@ -25,9 +25,9 @@ The script lives in `src/services/consent-script.ts`. Changing it requires bumpi
 
 ## Confirmation message
 
-`JOWCM: Voice #123 received. Streak: 2. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.`
+`JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.`
 
-136 characters (140 at 5-digit voice numbers): one GSM-7 segment. Sent via `TWILIO_MESSAGING_SERVICE_SID` if set, else `TWILIO_PHONE_NUMBER`, with a per-message `statusCallback`.
+102 characters (106 at 5-digit voice numbers and a 3-digit streak): always one GSM-7 segment. The 24-48 hour streak mechanics are explained on the public `/sms` page, not in the text. Sent via `TWILIO_MESSAGING_SERVICE_SID` if set, else `TWILIO_PHONE_NUMBER`, with a per-message `statusCallback`.
 
 ## Delivery tracking (`sms_messages`)
 
@@ -55,13 +55,17 @@ It removes the old "skip validation if no signature or token" path. Missing/inva
 
 Rollback: redeploy the previous build. The new tables are inert without the new code and can stay. The old build tolerates their presence.
 
+## Logging privacy
+
+No log line contains a full phone number. Call sites use `maskPhone()` (last four digits) and include `call_sid` so a call can be traced without the number. `logEvent` additionally redacts any phone-number-looking token in every string it is given, including provider error text (Twilio's "invalid To number" errors embed the number) and nested values. An unusable `From` is logged only as `from_kind` (`anonymous` / `malformed`) and `from_length`. The catch-all in `/recording-complete` now logs `recording_processing_failed` through `logEvent` instead of dumping the raw error object.
+Event field rename: `phone_number` -> `phone` (masked) on `voicemail_persisted`, `sms_failure`, `streak_update_failed`, `user_created`, `streak_incremented`, `streak_reset`. `raw_from` is gone.
+**Not done (needs owner decision, not touched):** historical logs already written to PM2 files still contain full numbers. Nothing was deleted or rotated.
+
 ## Known limits (deliberate, flagged for review)
 
-- No retention/purge job exists. Nothing is deleted, which is the safe default for consent evidence. Recommended retention: at least 4 years.
+- **Retention is undecided.** The code never deletes anything: no purge job exists for consent records, voicemails, phone numbers or logs. No retention period has been chosen, and none is promised on the website.
 - Callers who decline still have their number stored and their streak tracked, as before (disclosed in the privacy policy). Streak count is only ever *sent* to opted-in callers.
-- "Call within 24h to keep it alive" is carried over verbatim from the approved sample. Actual streak logic increments only between 24h and 48h after the last qualifying call. This mismatch pre-exists and is not changed here; it is called out in the review checklist.
 - If the streak update throws, no confirmation is attempted for that call (logged as `streak_update_failed` with `sms_not_attempted`).
-- Existing log events (`voicemail_persisted`, `sms_failure`, `streak_update_failed`, `phone_number_skipped`) still log full numbers as before; only the new events mask. Not changed here.
 - `sms_sent` is removed with no overlap period. Before deploy, migrate any alert or dashboard keyed on it to `sms_accepted` / `sms_delivered` / `sms_failed`.
 - A failed STOP/START suppression write returns 500 so it is visible and retryable.
 - A caller who texted STOP and later presses 1 is still suppressed by us (and blocked by Twilio) until they text START.

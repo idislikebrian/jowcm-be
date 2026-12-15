@@ -27,7 +27,7 @@ beforeEach(() => {
 describe('confirmation template matches the campaign samples', () => {
   it('is exactly the submitted wording', () => {
     expect(buildConfirmationBody(123, 2)).toBe(
-      'JOWCM: Voice #123 received. Streak: 2. Call within 24h to keep it alive. Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
+      'JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
     );
   });
   it('identifies the brand, opt-out, help and rates, and fits one segment even at large numbers', () => {
@@ -37,6 +37,9 @@ describe('confirmation template matches the campaign samples', () => {
     expect(b).toMatch(/HELP/);
     expect(b).toMatch(/Msg&data rates/);
     expect(b.length).toBeLessThanOrEqual(160);
+  });
+  it('no longer makes a streak-window promise the algorithm does not keep', () => {
+    expect(buildConfirmationBody(1, 1)).not.toMatch(/24h|keep it alive/i);
   });
 });
 
