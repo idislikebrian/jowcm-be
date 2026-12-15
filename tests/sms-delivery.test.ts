@@ -173,10 +173,13 @@ describe('inbound SMS', () => {
     spy.mockRestore();
   });
 
-  it('a DB failure still returns a clean empty response', async () => {
+  it('a failed STOP write is surfaced as a 500 (never silently acknowledged); a failed non-keyword path is not', async () => {
     queryMock.mockRejectedValue(new Error('db'));
-    const res = makeRes();
-    await smsInboundHandler(req({ From: '+15551234567', Body: 'STOP' }), res);
-    expect(String((res.send as any).mock.calls[0][0])).toContain('<Response/>');
+    const stop = makeRes();
+    await smsInboundHandler(req({ From: '+15551234567', Body: 'STOP' }), stop);
+    expect(stop.status).toHaveBeenCalledWith(500);
+    const other = makeRes();
+    await smsInboundHandler(req({ From: '+15551234567', Body: 'hi' }), other);
+    expect(other.status).not.toHaveBeenCalledWith(500);
   });
 });

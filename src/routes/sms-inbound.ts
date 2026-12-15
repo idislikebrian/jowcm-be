@@ -35,10 +35,12 @@ export default async function smsInboundHandler(req: Request, res: Response): Pr
   const kind = classifyInbound(OptOutType, Body);
   const phone = normalizePhoneNumber(From);
 
+  let writeFailed = false;
   try {
     if (phone && kind === 'stop') await suppressNumber(phone, 'inbound_stop');
     else if (phone && kind === 'start') await unsuppressNumber(phone);
   } catch (err) {
+    writeFailed = true;
     logEvent('sms_suppression_update_failed', {
       message_sid: MessageSid,
       kind,
@@ -51,6 +53,12 @@ export default async function smsInboundHandler(req: Request, res: Response): Pr
     kind,
     phone: maskPhone(phone),
   });
+
+  // A failed STOP/START write must be visible (and retryable), not silently acknowledged.
+  if (writeFailed) {
+    res.status(500).send('Internal error');
+    return;
+  }
 
   res.set('Content-Type', 'text/xml');
   res.send('<?xml version="1.0" encoding="UTF-8"?><Response/>');

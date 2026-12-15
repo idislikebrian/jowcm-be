@@ -25,7 +25,7 @@ Who asks and where: at the start of every call, before the recording prompt, an 
 
 "Thanks for calling Journaling Outdoors Would Cure Me. Your voicemail may be played publicly on our live radio stream. Optional text confirmation: J-O-W-C-M can send you one text message per call confirming your voicemail, with your voice number and streak. Message and data rates may apply. Reply STOP at any time to opt out, or HELP for help. To receive the text, press 1 now. To skip it, press 2 or just wait. Either way, you can still leave your message after the tone."
 
-All disclosures (public broadcast, what the text is, frequency, rates, STOP and HELP) are spoken before the question, so a caller who presses a key early still cannot reach the opt-in before hearing them. The question is the final "To receive the text, press 1 now." The caller's yes is pressing 1 on the keypad. Pressing 2, any other key, or nothing means no text, and the caller can still leave a voicemail.
+All disclosures (public broadcast, what the text is, frequency, rates, STOP and HELP) are played in a non-interruptible message before the question; keypresses are only accepted during the final prompt, so a caller cannot opt in before hearing them. The question is the final "To receive the text, press 1 now." The caller's yes is pressing 1 on the keypad. Pressing 2, any other key, or nothing means no text, and the caller can still leave a voicemail.
 
 How it is recorded: when the caller answers, our server stores the Twilio call ID, caller number, key pressed, timestamp, and the script version and exact script text that was played. Consent covers that one call only. After the voicemail is saved we send one confirmation text, never without a stored yes.
 

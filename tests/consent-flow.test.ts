@@ -6,7 +6,7 @@ vi.mock('../src/db/client.js', () => ({ default: { query: (...a: unknown[]) => q
 
 const { default: voiceHandler } = await import('../src/routes/voice.js');
 const { default: smsConsentHandler } = await import('../src/routes/sms-consent.js');
-const { CONSENT_SCRIPT_TEXT, CONSENT_SCRIPT_VERSION, decisionFromDigits } = await import('../src/services/consent-script.js');
+const { CONSENT_SCRIPT_TEXT, CONSENT_DISCLOSURE_TEXT, CONSENT_PROMPT_TEXT, CONSENT_SCRIPT_VERSION, decisionFromDigits } = await import('../src/services/consent-script.js');
 const { hasValidSmsConsent } = await import('../src/services/sms-consent.js');
 
 function makeRes() {
@@ -60,15 +60,24 @@ describe('decisionFromDigits: only "1" grants', () => {
 });
 
 describe('POST /voice', () => {
-  it('plays the disclosure in a Gather BEFORE any Record, and routes to /sms-consent even on timeout', () => {
+  it('plays the disclosure OUTSIDE the Gather (uninterruptible), then only the key prompt inside it', () => {
     const res = makeRes();
     voiceHandler(req({}), res);
     const xml = sent(res);
-    expect(xml).toContain('<Gather input="dtmf" numDigits="1"');
-    expect(xml).toContain('action="/sms-consent"');
-    expect(xml).toContain('actionOnEmptyResult="true"');
-    expect(xml).toContain(CONSENT_SCRIPT_TEXT);
+    const gatherAt = xml.indexOf('<Gather');
+    expect(xml.indexOf(CONSENT_DISCLOSURE_TEXT)).toBeGreaterThan(-1);
+    expect(xml.indexOf(CONSENT_DISCLOSURE_TEXT)).toBeLessThan(gatherAt);
+    const gather = xml.slice(gatherAt, xml.indexOf('</Gather>'));
+    expect(gather).toContain(CONSENT_PROMPT_TEXT);
+    expect(gather).not.toContain('Message and data rates');
+    expect(gather).toContain('action="/sms-consent"');
+    expect(gather).toContain('actionOnEmptyResult="true"');
     expect(xml).not.toContain('<Record');
+  });
+
+  it('disclosure + prompt is exactly the stored/submitted script', () => {
+    expect(`${CONSENT_DISCLOSURE_TEXT} ${CONSENT_PROMPT_TEXT}`).toBe(CONSENT_SCRIPT_TEXT);
+    expect(CONSENT_DISCLOSURE_TEXT).not.toMatch(/press/i);
   });
 });
 
@@ -76,7 +85,7 @@ describe('POST /sms-consent', () => {
   const base = { CallSid: 'CA1', From: '+15551234567', To: '+16016887433' };
 
   it('press 1: stores granted with the script text/version and still starts the recording', async () => {
-    queryMock.mockResolvedValue({ rows: [{ decision: 'granted' }] });
+    queryMock.mockResolvedValueOnce({ rows: [{ decision: 'granted' }] }).mockResolvedValueOnce({ rows: [] });
     const res = makeRes();
     await smsConsentHandler(req({ ...base, Digits: '1' }), res);
 
@@ -129,10 +138,20 @@ describe('POST /sms-consent', () => {
     expect(sent(res)).toContain('<Record');
   });
 
-  it('anonymous caller: stores a null phone number (can never match a later send)', async () => {
+  it('anonymous caller: stores a null number and is NOT promised a text it can never get', async () => {
     queryMock.mockResolvedValue({ rows: [{ decision: 'granted' }] });
-    await smsConsentHandler(req({ ...base, From: 'anonymous', Digits: '1' }), makeRes());
+    const res = makeRes();
+    await smsConsentHandler(req({ ...base, From: 'anonymous', Digits: '1' }), res);
     expect(queryMock.mock.calls[0][1][1]).toBeNull();
+    expect(sent(res)).toContain('No text message will be sent.');
+    expect(sent(res)).toContain('<Record');
+  });
+
+  it('suppressed number (previously texted STOP) is NOT promised a text', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ decision: 'granted' }] }).mockResolvedValueOnce({ rows: [{ x: 1 }] });
+    const res = makeRes();
+    await smsConsentHandler(req({ ...base, Digits: '1' }), res);
+    expect(sent(res)).toContain('No text message will be sent.');
   });
 });
 

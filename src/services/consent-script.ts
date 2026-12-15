@@ -7,20 +7,27 @@
 export const CONSENT_SCRIPT_VERSION = 'voice-dtmf-v1';
 
 /**
- * Order matters: every disclosure (public broadcast, what the text is, frequency,
- * rates, STOP/HELP) is spoken BEFORE the call to action, because Twilio lets a
- * caller interrupt a <Say> inside a <Gather> by pressing a key. Pressing 1 can
- * therefore never happen before the caller has heard the terms.
+ * Twilio ends a <Gather> (and cuts off any <Say> inside it) on the first keypress.
+ * So the disclosure is played in a plain, uninterruptible <Say> BEFORE the Gather,
+ * and only the short call to action sits inside the Gather. A key pressed early
+ * is ignored until the disclosure has finished, so "1" can never be recorded for
+ * terms the caller did not hear.
  */
-export const CONSENT_SCRIPT_TEXT =
+export const CONSENT_DISCLOSURE_TEXT =
   'Thanks for calling Journaling Outdoors Would Cure Me. ' +
   'Your voicemail may be played publicly on our live radio stream. ' +
   'Optional text confirmation: J-O-W-C-M can send you one text message per call confirming your voicemail, with your voice number and streak. ' +
   'Message and data rates may apply. ' +
-  'Reply STOP at any time to opt out, or HELP for help. ' +
+  'Reply STOP at any time to opt out, or HELP for help.';
+
+/** Played inside the Gather; a keypress here is the caller's answer. */
+export const CONSENT_PROMPT_TEXT =
   'To receive the text, press 1 now. ' +
   'To skip it, press 2 or just wait. ' +
   'Either way, you can still leave your message after the tone.';
+
+/** Full script stored verbatim with every consent record and submitted to Twilio. */
+export const CONSENT_SCRIPT_TEXT = `${CONSENT_DISCLOSURE_TEXT} ${CONSENT_PROMPT_TEXT}`;
 
 export const CONSENT_GATHER_TIMEOUT_SECONDS = 6;
 

@@ -282,6 +282,8 @@ export default async function recordingHandler(req: Request, res: Response): Pro
         }
       } catch (err) {
         logEvent('streak_update_failed', {
+          call_sid: CallSid,
+          sms_not_attempted: true,
           phone_number: normalizedPhoneNumber,
           error: err instanceof Error ? err.message : String(err),
         });

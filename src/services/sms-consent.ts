@@ -69,3 +69,8 @@ export async function suppressNumber(phoneNumber: string, reason: string): Promi
 export async function unsuppressNumber(phoneNumber: string): Promise<void> {
   await pool.query('DELETE FROM sms_suppressions WHERE phone_number = $1', [phoneNumber]);
 }
+
+export async function isSuppressed(phoneNumber: string): Promise<boolean> {
+  const r = await pool.query('SELECT 1 FROM sms_suppressions WHERE phone_number = $1 LIMIT 1', [phoneNumber]);
+  return r.rows.length > 0;
+}

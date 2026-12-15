@@ -14,6 +14,13 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Mandatory webhook auth fails closed. Make a bad env loud at boot, not mid-call.
+for (const name of ['TWILIO_AUTH_TOKEN', 'PUBLIC_BASE_URL']) {
+  if (!process.env[name]) {
+    console.error(`[FATAL-CONFIG] ${name} is not set: every Twilio webhook will return 503 until it is.`);
+  }
+}
+
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

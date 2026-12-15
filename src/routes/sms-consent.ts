@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { recordConsentDecision } from '../services/sms-consent.js';
+import { isSuppressed, recordConsentDecision } from '../services/sms-consent.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 
@@ -28,12 +28,13 @@ function recordTwiml(confirmation: string): string {
 export default async function smsConsentHandler(req: Request, res: Response): Promise<void> {
   const { CallSid, From, To, Digits } = req.body ?? {};
   let decision: 'granted' | 'declined' | 'no_response' = 'no_response';
+  const phone = normalizePhoneNumber(From);
 
   if (typeof CallSid === 'string' && CallSid) {
     try {
       decision = await recordConsentDecision({
         callSid: CallSid,
-        phoneNumber: normalizePhoneNumber(From),
+        phoneNumber: phone,
         calledNumber: typeof To === 'string' ? To : null,
         digits: Digits,
       });
@@ -48,10 +49,18 @@ export default async function smsConsentHandler(req: Request, res: Response): Pr
     logEvent('sms_consent_missing_call_sid', {});
   }
 
-  const confirmation =
-    decision === 'granted'
-      ? 'Thank you. You will get one confirmation text for this call.'
-      : 'No text message will be sent.';
+  // Only promise a text if one can actually be sent: a usable number that has not texted STOP.
+  let willText = false;
+  if (decision === 'granted' && phone) {
+    try {
+      willText = !(await isSuppressed(phone));
+    } catch {
+      willText = false;
+    }
+  }
+  const confirmation = willText
+    ? 'Thank you. You will get one confirmation text for this call.'
+    : 'No text message will be sent.';
 
   res.set('Content-Type', 'text/xml');
   res.send(recordTwiml(confirmation));
