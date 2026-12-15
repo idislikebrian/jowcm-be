@@ -6,6 +6,9 @@
     "node": ">=24 <25"
   },
   "overrides": {
+    "body-parser": "2.4.0",
+    "form-data": "4.0.7",
+    "path-to-regexp": "8.4.2",
     "proxy-addr": "2.0.8"
   },
   "main": "dist/index.js",
@@ -22,7 +25,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "axios": "^1.13.5",
+    "axios": "^1.22.0",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "pg": "^8.18.0",
