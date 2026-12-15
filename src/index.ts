@@ -2,6 +2,10 @@ import express from 'express';
 import dotenv from 'dotenv';
 import voiceHandler from './routes/voice.js';
 import recordingHandler from './routes/recording.js';
+import smsConsentHandler from './routes/sms-consent.js';
+import messageStatusHandler from './routes/message-status.js';
+import smsInboundHandler from './routes/sms-inbound.js';
+import { requireTwilioSignature } from './utils/requireTwilioSignature.js';
 import { startPlaylistCron } from './services/playlist-cron.js';
 import { getHealthReport } from './services/health.js';
 
@@ -22,8 +26,12 @@ app.get('/health', async (req, res) => {
 });
 
 // Twilio webhook routes
-app.post('/voice', voiceHandler);
-app.post('/recording-complete', recordingHandler);
+// Every Twilio webhook is signature-protected and fails closed (see requireTwilioSignature).
+app.post('/voice', requireTwilioSignature, voiceHandler);
+app.post('/sms-consent', requireTwilioSignature, smsConsentHandler);
+app.post('/recording-complete', requireTwilioSignature, recordingHandler);
+app.post('/twilio/message-status', requireTwilioSignature, messageStatusHandler);
+app.post('/sms-inbound', requireTwilioSignature, smsInboundHandler);
 
 // 404 handler
 app.use((req, res) => {

@@ -45,6 +45,7 @@ beforeEach(() => {
 
   process.env.TWILIO_ACCOUNT_SID = 'ACxxxx';
   process.env.TWILIO_AUTH_TOKEN = 'secret-token';
+  process.env.PUBLIC_BASE_URL = 'https://api.example.test';
   process.env.VOICEMAIL_STORAGE_PATH = '/tmp';
   process.env.AZURECAST_API_URL = 'https://azuracast.example.com';
   process.env.AZURECAST_API_KEY = 'super-secret-key';
@@ -80,6 +81,16 @@ describe('getHealthReport', () => {
     expect(report.checks.twilio.status).toBe('ok');
     expect(report.checks.voicemailStorage.status).toBe('ok');
     expect(report.checks.publicStream.status).toBe('error');
+  });
+
+  it('reports error when PUBLIC_BASE_URL is missing, because mandatory signature validation would reject every webhook', async () => {
+    delete process.env.PUBLIC_BASE_URL;
+    global.fetch = vi.fn().mockResolvedValue(mockFetchResponse({ ok: true, status: 200 })) as unknown as typeof fetch;
+
+    const report = await getHealthReport();
+
+    expect(report.checks.twilio.status).toBe('error');
+    expect(report.checks.twilio.message).toContain('PUBLIC_BASE_URL');
   });
 
   it('treats a reachable stream endpoint with a non-audio response as degraded, not ok or error', async () => {

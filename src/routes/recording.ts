@@ -2,9 +2,9 @@ import { Request, Response } from 'express';
 import { PoolClient } from 'pg';
 import pool from '../db/client.js';
 import { downloadAudio } from '../services/storage.js';
-import { validateTwilioWebhook } from '../utils/validateTwilio.js';
 import { updateUserStreak } from '../services/user-streak.js';
 import { sendConfirmation } from '../services/twilio.js';
+import { hasValidSmsConsent } from '../services/sms-consent.js';
 import { normalizePhoneNumber } from '../utils/normalizePhoneNumber.js';
 import { logEvent } from '../utils/logEvent.js';
 import { addToPlaylist } from '../services/azurecast.js';
@@ -176,37 +176,17 @@ function twimlResponse(): string {
 /**
  * POST /recording-complete
  * Handles recording completion from Twilio
- * - Validates Twilio signature
  * - Atomically increments counter
  * - Downloads audio file
  * - Saves to database
- * - Sends SMS confirmation (best effort)
+ * - Sends SMS confirmation only with stored per-call consent (best effort)
  */
 export default async function recordingHandler(req: Request, res: Response): Promise<void> {
   try {
-    // 1. Validate Twilio signature (skip if no webhook secret configured)
-    const authToken = process.env.TWILIO_AUTH_TOKEN || '';
-    const signature = req.headers['x-twilio-signature'] as string || '';
-    
-    // Use X-Forwarded-Proto and X-Forwarded-Host for proxied requests
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-    const host = req.headers['x-forwarded-host'] || req.get('host');
-    const url = `${protocol}://${host}${req.originalUrl}`;
-
-    // Only validate if we have a signature and auth token
-    if (signature && authToken) {
-      const isValid = validateTwilioWebhook(authToken, signature, url, req.body);
-      if (!isValid) {
-        console.error('Invalid Twilio signature');
-        res.status(403).send('Forbidden');
-        return;
-      }
-    } else {
-      console.log('Skipping Twilio signature validation (no signature or auth token)');
-    }
+    // 1. Twilio signature is enforced by requireTwilioSignature middleware (fail-closed).
 
     // 2. Extract data from request body
-    const { From, RecordingUrl, RecordingDuration, RecordingSid } = req.body;
+    const { From, CallSid, RecordingUrl, RecordingDuration, RecordingSid } = req.body;
 
     if (!RecordingUrl || !RecordingSid) {
       console.error('Missing required fields:', { RecordingUrl, RecordingSid });
@@ -287,7 +267,13 @@ export default async function recordingHandler(req: Request, res: Response): Pro
       try {
         const userState = await updateUserStreak(normalizedPhoneNumber, new Date());
         try {
-          await sendConfirmation(normalizedPhoneNumber, voiceNumber, userState.streakCount);
+          // Consent gate: a text goes out only if THIS call has a stored opt-in.
+          // Callers who declined (or never answered) keep the full voicemail flow.
+          if (await hasValidSmsConsent(CallSid, normalizedPhoneNumber)) {
+            await sendConfirmation(normalizedPhoneNumber, voiceNumber, userState.streakCount, { callSid: CallSid });
+          } else {
+            logEvent('sms_skipped_no_consent', { call_sid: CallSid, voice_number: voiceNumber });
+          }
         } catch (err) {
           logEvent('sms_failure', {
             phone_number: normalizedPhoneNumber,

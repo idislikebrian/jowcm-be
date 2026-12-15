@@ -41,6 +41,11 @@ function checkTwilioConfig(): ComponentCheck {
   const hasToken = !!process.env.TWILIO_AUTH_TOKEN;
 
   if (hasSid && hasToken) {
+    // Webhook signature validation is mandatory and is verified against PUBLIC_BASE_URL.
+    // Without it every Twilio webhook returns 503, i.e. the hotline cannot take calls.
+    if (!process.env.PUBLIC_BASE_URL) {
+      return { status: 'error', message: 'PUBLIC_BASE_URL is not set: Twilio webhooks will be rejected' };
+    }
     return { status: 'ok' };
   }
   if (hasSid || hasToken) {
