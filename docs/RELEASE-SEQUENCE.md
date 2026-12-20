@@ -2,6 +2,10 @@
 
 This sequence is preparation only. Each production-affecting step requires a separate owner authorization.
 
+## SMS activation gate
+
+`SMS_CONFIRMATIONS_ENABLED` is an application-level kill switch. It is disabled unless its exact value is lowercase `true`. When disabled, `/voice` goes directly to the normal voicemail recording flow and `dispatchConfirmation` returns `disabled` before database locks or Twilio calls. Existing consent, suppression, STOP and START records remain readable and their handlers remain unchanged. Carrier/A2P rejection is not used as a safety control.
+
 ## Checkpoint 0 — candidate review
 
 - Candidate: `21ecd02dcaa0a30cbc5d34c12690084e6748f8ba`

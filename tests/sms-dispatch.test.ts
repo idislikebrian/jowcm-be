@@ -33,6 +33,7 @@ const P = { callSid: 'CA1', phoneNumber: '+15551234567', voiceNumber: 7, streakC
 const granted = { rows: [{ decision: 'granted', phone_number: '+15551234567' }] };
 
 beforeEach(() => {
+  process.env.SMS_CONFIRMATIONS_ENABLED = 'true';
   order.length = 0;
   sendMock.mockReset().mockResolvedValue(undefined);
   client.query.mockClear();

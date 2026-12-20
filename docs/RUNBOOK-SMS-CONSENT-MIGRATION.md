@@ -72,8 +72,7 @@ Order matters: **schema first, then code, then Twilio.** Old code ignores the ne
    - An unsigned `POST /voice` returns **403** (signature enforcement on); a malformed `PUBLIC_BASE_URL` would return 503.
 5. Only then, with owner approval, point the Twilio voice webhook at `${PUBLIC_BASE_URL}/voice` (console action; not performed by this repo).
 
-SMS sending stays effectively off until the A2P campaign is approved: Twilio rejects sends from an unregistered
-number, the app records the failure, and the voicemail flow is unaffected.
+SMS sending is application-disabled by default through `SMS_CONFIRMATIONS_ENABLED`. Do not enable it as part of migration or deployment. A carrier/A2P rejection is not a safeguard; only a separately authorized application configuration change may enable sends.
 
 ## 4. Verification checklist (after step 3)
 

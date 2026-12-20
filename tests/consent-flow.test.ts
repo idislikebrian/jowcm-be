@@ -17,6 +17,7 @@ const sent = (res: { send: ReturnType<typeof vi.fn> }) => String(res.send.mock.c
 const req = (body: Record<string, unknown>) => ({ body }) as unknown as Request;
 
 beforeEach(() => {
+  process.env.SMS_CONFIRMATIONS_ENABLED = 'true';
   queryMock.mockReset();
 });
 
