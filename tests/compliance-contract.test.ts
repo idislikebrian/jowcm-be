@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 vi.mock('twilio', () => ({ default: () => ({ messages: { create: vi.fn() } }) }));
 vi.mock('../src/db/client.js', () => ({ default: { query: vi.fn(), connect: vi.fn() } }));
 
+process.env.SMS_CONFIRMATIONS_ENABLED = 'true';
 const { buildComplianceContract } = await import('../src/compliance-contract.js');
 const { STOP_WORDS, START_WORDS, HELP_WORDS } = await import('../src/routes/sms-inbound.js');
 const { default: voiceHandler } = await import('../src/routes/voice.js');

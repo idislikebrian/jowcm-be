@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const enabled = Boolean(URL_);
+process.env.SMS_CONFIRMATIONS_ENABLED = 'true';
 if (URL_ && !/\/[^/?]*test[^/?]*(\?|$)/i.test(URL_)) {
   throw new Error('TEST_DATABASE_URL must point at a database whose name contains "test"');
 }
