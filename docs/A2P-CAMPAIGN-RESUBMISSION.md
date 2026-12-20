@@ -1,6 +1,6 @@
 # A2P 10DLC campaign resubmission package
 
-The existing Sole Proprietor campaign (SID kept in Linear COB-185, deliberately not in this public repo), its Approved brand, and the hotline number `+16016887433`.
+The existing Sole Proprietor campaign (SID kept in Linear COB-185, deliberately not in this public repo), its Approved brand, the registered operator **Brian Felix**, and the hotline number `+16016887433`.
 Rejected 2026-04-22 with **30909** ("Message flow doesn't show how people sign up for your texts"). Because the original opt-in was "call and leave a voicemail" with no script or link, **30979** (verbal opt-in script missing or incomplete) is the follow-on failure this package is written to avoid.
 
 **Status: DRAFT. Nothing has been submitted.** Submit only via *Edit & resubmit* on the existing campaign (same campaign SID; Twilio documents this as not incurring a second vetting fee, to be re-verified on the fee screen before confirming).
@@ -74,15 +74,16 @@ Read first-hand from Twilio's error pages on 2026-12-15.
 | 30568 / 30569 / 30570 | Brand name, rates, support | Script names the brand; "Message and data rates may apply"; "HELP for help"; email on `/sms` and `/terms` |
 | 30556 | One consent must not cover texts and calls | The prompt consents to **texts only**; the call itself needs no consent |
 | 30882 | Terms say mobile opt-in data is not shared | Statement on `/terms`, `/privacy`, `/sms` |
-| 30907 | Website names the registered business | Operator name on homepage, `/sms`, `/terms`, `/privacy` (**requires the exact registered name; see open items**) |
+| 30907 | Website names the registered business | Operator name **Brian Felix** on homepage, `/sms`, `/terms`, `/privacy` |
 | 30921 | Website must not require sign-in | No login anywhere |
 | 30919 | Website says what the business does | Homepage and `/sms` describe the hotline |
 
 ## 6. Open items before submitting
 
-1. **Operator name.** I could not read the legal name registered on the brand. It must be set as `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` on Vercel (production builds fail without it) and match the brand exactly.
+1. **Operator name.** **Brian Felix** is the approved registered operator. Vercel project `jowcm` has `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` configured for Development, Preview and Production; the value is masked by the CLI and was not exposed. Do not replace it with a different name.
 2. The site (`/sms`, `/terms`, `/privacy`) must be **live at the URLs above** and the hotline must **play exactly the submitted script**, or reviewers will see a mismatch.
-3. Confirm the fee on the *Edit & resubmit* screen and Billing > Usage. Twilio documents the $15 vetting fee as charged once per campaign at its first decision and the $2/month sole-proprietor fee as billed at approval. Nothing was read from the account's invoices.
+3. **Fee schedule to verify on the submission screen before payment:** one-time campaign vetting fee **$15**; recurring Sole Proprietor campaign fee **$2/month** at approval. A resubmission of the existing campaign is documented as not incurring a second vetting fee, but the Twilio Edit & resubmit screen is authoritative. Any other carrier/provider pass-through fees must be shown separately before payment.
 4. Run Twilio's *Run error check* in the resubmit flow (1-2 minutes) before confirming.
 5. A sole-proprietor brand allows **one number**. `+16016887433` is it; the toll-free `+18554751602` is not part of this campaign and stays unverified and unused.
 6. After approval (separate approval needed): add the number to the existing Messaging Service (SID in COB-185), set `TWILIO_MESSAGING_SERVICE_SID`, point the number's SMS URL to `PUBLIC_BASE_URL/sms-inbound`.
+7. Legacy compatibility remains until **2027-01-31 23:59:59 UTC**; new code must use `sms_delivered` / `sms_failed` rather than the deprecated `sms_sent` event.
