@@ -6,7 +6,7 @@ let eligibilityRows: Record<string, unknown[]> = {};
 
 const client = {
   query: vi.fn(async (sql: string) => {
-    const tag = sql.includes('pg_advisory_xact_lock') ? 'LOCK'
+    const tag = sql.includes('pg_advisory_lock') ? 'LOCK'
       : sql.startsWith('BEGIN') ? 'BEGIN'
       : sql.startsWith('COMMIT') ? 'COMMIT'
       : sql.startsWith('ROLLBACK') ? 'ROLLBACK'
@@ -15,6 +15,7 @@ const client = {
       : sql.includes('FROM sms_consents') ? 'READ_CONSENT'
       : sql.includes('FROM sms_suppressions') ? 'READ_SUPPRESSION'
       : sql.includes('FROM sms_messages') ? 'READ_DUPLICATE'
+      : sql.includes('INSERT INTO sms_messages') ? 'RESERVE'
       : 'OTHER';
     order.push(tag);
     return { rows: eligibilityRows[tag] ?? [] };
@@ -26,7 +27,13 @@ const client = {
 vi.mock('../src/db/client.js', () => ({ default: { connect: async () => client, query: vi.fn() } }));
 
 const sendMock = vi.fn();
-vi.mock('../src/services/twilio.js', () => ({ sendConfirmation: (...a: unknown[]) => { order.push('TWILIO_SEND'); return sendMock(...a); } }));
+class TestSmsAcceptancePersistenceError extends Error {
+  providerSid = 'SM-test';
+}
+vi.mock('../src/services/twilio.js', () => ({
+  sendConfirmation: (...a: unknown[]) => { order.push('TWILIO_SEND'); return sendMock(...a); },
+  SmsAcceptancePersistenceError: TestSmsAcceptancePersistenceError,
+}));
 
 const { dispatchConfirmation, DISPATCH_LOCK_TIMEOUT_MS } = await import('../src/services/sms-dispatch.js');
 const P = { callSid: 'CA1', phoneNumber: '+15551234567', voiceNumber: 7, streakCount: 2 };
@@ -42,16 +49,18 @@ beforeEach(() => {
 });
 
 describe('dispatchConfirmation (the only path that may text a caller)', () => {
-  it('takes the per-number lock BEFORE any check, and checks BEFORE sending, then commits after the send', async () => {
+  it('takes the per-number lock, durably reserves before sending, and keeps the session lock across the provider call', async () => {
     expect(await dispatchConfirmation(P)).toBe('sent');
     const i = (t: string) => order.indexOf(t);
     expect(i('BEGIN')).toBeLessThan(i('LOCK'));
     expect(i('LOCK')).toBeLessThan(i('READ_CONSENT'));
     expect(i('READ_CONSENT')).toBeLessThan(i('READ_SUPPRESSION'));
     expect(i('READ_SUPPRESSION')).toBeLessThan(i('READ_DUPLICATE'));
-    expect(i('READ_DUPLICATE')).toBeLessThan(i('TWILIO_SEND'));
-    expect(i('TWILIO_SEND')).toBeLessThan(i('COMMIT')); // lock is held across the send
-    expect(sendMock).toHaveBeenCalledWith('+15551234567', 7, 2, { callSid: 'CA1' });
+    expect(i('READ_DUPLICATE')).toBeLessThan(i('RESERVE'));
+    expect(i('RESERVE')).toBeLessThan(i('COMMIT'));
+    expect(i('COMMIT')).toBeLessThan(i('TWILIO_SEND'));
+    expect(order.filter((x) => x === 'BEGIN')).toHaveLength(2);
+    expect(sendMock).toHaveBeenCalledWith('+15551234567', 7, 2, { callSid: 'CA1', reservationSid: 'sms-attempt:CA1' });
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
@@ -94,7 +103,7 @@ describe('dispatchConfirmation (the only path that may text a caller)', () => {
     sendMock.mockRejectedValue(new Error('30034'));
     await expect(dispatchConfirmation(P)).rejects.toThrow('30034');
     expect(order).toContain('ROLLBACK');
-    expect(order).not.toContain('COMMIT');
+    expect(order).toContain('COMMIT');
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 });

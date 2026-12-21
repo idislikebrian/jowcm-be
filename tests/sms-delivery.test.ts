@@ -14,7 +14,7 @@ const createMock = vi.fn();
 vi.mock('twilio', () => ({ default: () => ({ messages: { create: (...a: unknown[]) => createMock(...a) } }) }));
 
 const { buildConfirmationBody, sendConfirmation } = await import('../src/services/twilio.js');
-const { applyStatusCallback, isSmsSentCompatActive, smsSentCompatUntil, SMS_SENT_COMPAT_DEFAULT_UNTIL } = await import('../src/services/sms-messages.js');
+const { applyStatusCallback, reconcileAmbiguousAttempt, recordAccepted, isSmsSentCompatActive, smsSentCompatUntil, SMS_SENT_COMPAT_DEFAULT_UNTIL } = await import('../src/services/sms-messages.js');
 const { default: messageStatusHandler } = await import('../src/routes/message-status.js');
 const { default: smsInboundHandler, classifyInbound } = await import('../src/routes/sms-inbound.js');
 
@@ -71,11 +71,27 @@ describe('sendConfirmation', () => {
     expect(arg.from).toBeUndefined();
   });
 
-  it('a tracking-DB failure does not turn an accepted message into an error', async () => {
+  it('a tracking-DB failure surfaces an ambiguous accepted state so dispatch can reconcile and will not retry automatically', async () => {
     queryMock.mockRejectedValue(new Error('db down'));
-    await expect(sendConfirmation('+15551234567', 7, 1)).resolves.toBeUndefined();
+    await expect(sendConfirmation('+15551234567', 7, 1, { callSid: 'CA1', reservationSid: 'sms-attempt:CA1' }))
+      .rejects.toMatchObject({ name: 'SmsAcceptancePersistenceError', providerSid: 'SM1' });
   });
 
+  it('reconciles a sending reservation when the marker write failed, using provider readback without resending', async () => {
+    queryMock
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ rows: [{ provider_sid: null }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({});
+    await expect(reconcileAmbiguousAttempt({
+      reservationSid: 'sms-attempt:CA1',
+      providerSid: 'SM1',
+      status: 'delivered',
+    })).resolves.toBe(true);
+    expect(queryMock).toHaveBeenCalledWith('COMMIT');
+    expect(queryMock.mock.calls.some(([, args]) => Array.isArray(args) && args.includes('SM1'))).toBe(true);
+  });
   it('logs sms_accepted (delivered:false) plus the DEPRECATED sms_sent that says it only means accepted', async () => {
     const spy = logs();
     queryMock.mockResolvedValue({ rows: [] });

@@ -12,6 +12,13 @@ const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TO
 export { buildConfirmationBody } from './sms-template.js';
 import { buildConfirmationBody } from './sms-template.js';
 
+export class SmsAcceptancePersistenceError extends Error {
+  constructor(public readonly providerSid: string, cause: unknown) {
+    super(`Twilio accepted ${providerSid}, but SMS tracking persistence failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'SmsAcceptancePersistenceError';
+  }
+}
+
 /**
  * Sends the confirmation. CALLERS MUST verify consent first (hasValidSmsConsent);
  * this function does not re-check so that the gate stays in one visible place.
@@ -23,7 +30,7 @@ export async function sendConfirmation(
   phoneNumber: string,
   voiceNumber: number,
   streakCount: number,
-  context: { callSid?: string } = {}
+  context: { callSid?: string; reservationSid?: string } = {}
 ): Promise<void> {
   const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
 
@@ -48,6 +55,7 @@ export async function sendConfirmation(
   try {
     await recordAccepted({
       messageSid: message.sid,
+      reservationSid: context.reservationSid,
       callSid: context.callSid,
       voiceNumber,
       to: phoneNumber,
@@ -58,6 +66,8 @@ export async function sendConfirmation(
     logEvent('sms_tracking_failed', {
       message_sid: message.sid,
       error: err instanceof Error ? err.message : String(err),
+      ambiguous: true,
     });
+    throw new SmsAcceptancePersistenceError(message.sid, err);
   }
 }

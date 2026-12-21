@@ -9,3 +9,4 @@
 DROP TABLE IF EXISTS sms_messages;
 DROP TABLE IF EXISTS sms_suppressions;
 DROP TABLE IF EXISTS sms_consents;
+-- provider_sid is part of sms_messages and is removed with that table below.

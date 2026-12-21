@@ -10,8 +10,10 @@ import { logEvent } from '../utils/logEvent.js';
  *   - dispatcher holds first -> STOP waits until the send is recorded, then suppresses
  * There is no window in which a send can start after a STOP has been committed.
  *
- * pg_advisory_xact_lock is released automatically at COMMIT/ROLLBACK, including
- * when the connection dies, so a crashed worker can never leave a number locked.
+ * A session advisory lock is used so the dispatcher can commit its durable
+ * reservation before calling Twilio while still excluding STOP/START on the
+ * same number. It is explicitly released in finally; a dead connection releases
+ * it server-side.
  */
 export interface PhoneLockOptions {
   /** Max time to wait for the lock before failing (no action is taken on timeout). */
@@ -37,8 +39,8 @@ export async function withPhoneLock<T>(
   try {
     await client.query('BEGIN');
     await client.query(`SET LOCAL lock_timeout = ${Math.trunc(opts.lockTimeoutMs)}`);
-    await client.query(`SET LOCAL idle_in_transaction_session_timeout = ${Math.trunc(opts.idleInTransactionMs ?? 60_000)}`);
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`sms:${phoneNumber}`]);
+    await client.query(`SET idle_in_transaction_session_timeout = ${Math.trunc(opts.idleInTransactionMs ?? 60_000)}`);
+    await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`sms:${phoneNumber}`]);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
@@ -50,6 +52,11 @@ export async function withPhoneLock<T>(
     }
     throw error;
   } finally {
+    try {
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [`sms:${phoneNumber}`]);
+    } catch {
+      /* connection already gone; the session lock dies with it */
+    }
     client.removeListener('error', onClientError);
     client.release(broken); // a broken connection is destroyed, never returned to the pool
   }

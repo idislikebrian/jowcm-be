@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS sms_messages (
     voice_number   INTEGER,
     to_number      VARCHAR(20),
     status         TEXT NOT NULL,
+    provider_sid   TEXT,
     error_code     TEXT,
     first_event_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_event_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -106,3 +107,4 @@ CREATE TABLE IF NOT EXISTS sms_messages (
 );
 
 CREATE INDEX IF NOT EXISTS sms_messages_call_sid_idx ON sms_messages (call_sid);
+CREATE INDEX IF NOT EXISTS sms_messages_ambiguous_idx ON sms_messages (status, provider_sid) WHERE status = 'ambiguous';

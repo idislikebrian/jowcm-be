@@ -110,7 +110,14 @@ Do not `DROP` the damaged database until the restored one has served traffic.
 
 Rollback of the website is independent: promote the previous Vercel deployment (a deployment action; owner-run).
 
-## 6. What the rehearsal proves (20 checks)
+## 6. Ambiguous SMS reconciliation
+
+A provider acceptance followed by a tracking write failure is represented by the durable reservation (`message_sid = sms-attempt:<CallSid>`, status `ambiguous` when the marker write succeeds). `sending` reservations also block automatic retry if the database is unavailable while finalizing, so a second dispatch cannot send blindly.
+
+Reconciliation is an explicit operator/provider-readback action and never resends automatically. After confirming the provider SID and final provider state from Twilio, invoke `reconcileAmbiguousAttempt({ reservationSid, providerSid, status, errorCode })` in an approved maintenance context. `providerSid` is required when the acceptance marker write failed and the reservation remains `sending`; it is optional when the durable ambiguous marker already contains the SID. The helper uses a transaction and row locks, preserves forward-only terminal status, and handles callback-before-acceptance without renaming into an occupied primary key. Record the provider readback and resulting database row in the release/reconciliation log. Do not call the outbound dispatcher as a reconciliation mechanism.
+
+## 7. What the rehearsal proves (20 checks)
+
 
 Baseline schema from the baseline commit is loaded and seeded with 50 voicemails; then: backup is readable and restores to the same
 count · migration applies twice with no error · existing rows are byte-identical (md5 over every voicemail row) · `schema.sql` re-applies

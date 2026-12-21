@@ -8,10 +8,12 @@ This sequence is preparation only. Each production-affecting step requires a sep
 
 ## Checkpoint 0 — candidate review
 
-- Candidate: `21ecd02dcaa0a30cbc5d34c12690084e6748f8ba`
+- Candidate: record the exact local remediation SHA immediately before publication; this document must not retain a stale predecessor SHA.
 - Verify the final frontend/backend pair and approved public copy.
-- Verify Vercel `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` is present for all environments.
+- Verify Vercel `NEXT_PUBLIC_OPERATOR_LEGAL_NAME=Brian Felix` is present for all environments; this is the approved Twilio-verified Sole Proprietor identity.
 - Verify the production Node runtime is Node 24 under the actual PM2 service.
+- Set `NEXT_PUBLIC_POLICY_EFFECTIVE_DATE` only at publication time, to the actual date the corrected public policies become public; never backdate or preselect a speculative date.
+- The required PostgreSQL STOP/send race gate is `.github/workflows/ci.yml` job `postgres-integration`; a skipped local run is not release evidence.
 
 ## Checkpoint 1 — merge authorization
 

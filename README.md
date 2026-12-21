@@ -14,7 +14,7 @@ A voicemail hotline that transforms caller voices into a radio stream. Call → 
 
 ## Stack
 
-- **Runtime:** Node.js 20+ + Express + TypeScript
+- **Runtime:** Node.js 24.x + Express + TypeScript
 - **Database:** PostgreSQL
 - **Storage:** Local filesystem (`/var/voicemails/`)
 - **Telephony:** Twilio

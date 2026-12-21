@@ -43,3 +43,10 @@ CREATE TABLE IF NOT EXISTS sms_messages (
 );
 
 CREATE INDEX IF NOT EXISTS sms_messages_call_sid_idx ON sms_messages (call_sid);
+
+-- A durable provider SID for an accepted message whose tracking update was
+-- ambiguous. The reservation primary key remains stable until reconciliation.
+ALTER TABLE sms_messages ADD COLUMN IF NOT EXISTS provider_sid TEXT;
+CREATE INDEX IF NOT EXISTS sms_messages_ambiguous_idx
+    ON sms_messages (status, provider_sid)
+    WHERE status = 'ambiguous';

@@ -3,7 +3,8 @@ import { logEvent } from '../utils/logEvent.js';
 import { maskPhone } from '../utils/maskPhone.js';
 import { withPhoneLock } from './phone-lock.js';
 import { readSendEligibility, type SendEligibility } from './sms-consent.js';
-import { sendConfirmation } from './twilio.js';
+import { markAmbiguousAttempt, reserveSmsAttempt } from './sms-messages.js';
+import { sendConfirmation, SmsAcceptancePersistenceError } from './twilio.js';
 
 /** Longest a dispatch waits for a concurrent STOP/START write before giving up WITHOUT sending. */
 export const DISPATCH_LOCK_TIMEOUT_MS = 10_000;
@@ -46,7 +47,29 @@ export async function dispatchConfirmation(params: {
       });
       return eligibility;
     }
-    await sendConfirmation(params.phoneNumber, params.voiceNumber, params.streakCount, { callSid: params.callSid });
+    if (!params.callSid) return 'no_consent';
+    const reservation = await reserveSmsAttempt({
+      client,
+      callSid: params.callSid,
+      voiceNumber: params.voiceNumber,
+      to: params.phoneNumber,
+    });
+    // Commit the reservation before the external call. phone-lock uses a session
+    // advisory lock, so STOP/START remains excluded while this transaction is
+    // replaced and Twilio is called.
+    await client.query('COMMIT');
+    await client.query('BEGIN');
+    try {
+      await sendConfirmation(params.phoneNumber, params.voiceNumber, params.streakCount, {
+        callSid: params.callSid,
+        reservationSid: reservation,
+      });
+    } catch (error) {
+      if (error instanceof SmsAcceptancePersistenceError) {
+        await markAmbiguousAttempt({ reservationSid: reservation, providerSid: error.providerSid, error });
+      }
+      throw error;
+    }
     return 'sent';
   });
 }

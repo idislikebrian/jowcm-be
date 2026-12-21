@@ -9,6 +9,10 @@
 
 This is a read-only candidate audit. Evidence is local repository inspection, deterministic unit tests, TypeScript build, and Git diff/status only. It does **not** establish live health, public reachability, Twilio configuration, A2P approval, database migration state, AzuraCast state, or PM2 process state. No production HTTP/Twilio calls, restarts, DB/audio writes, secrets, or `apply-schema.js` execution were performed.
 
+## Dependency advisory disposition
+
+The backend audit at this checkpoint reports one low development-only `esbuild` advisory. It is not part of the production dependency path, but it remains documented rather than suppressed. No forced dependency update was applied during this bounded remediation.
+
 Brian's authenticated browser audit of Twilio/A2P is separate. The historical outbound SMS blocker was A2P 10DLC campaign approval (campaign ID intentionally omitted). Inbound SMS COB-185 is separate and is not rebuilt here.
 
 ## Candidate revision caveat
@@ -26,7 +30,7 @@ The candidate commit is the commit containing this packet and the independent re
 
 ## Containerization decision
 
-No containerization is introduced in this candidate. The repository's documented deployment contract is Node.js 20+, PostgreSQL, local voicemail storage, and an existing systemd-supervised PM2 deployment on the VPS. Introducing a container would change storage, process supervision, and rollback assumptions without evidence or authorization.
+No containerization is introduced in this candidate. The repository's documented deployment contract is Node.js 24.x, PostgreSQL, local voicemail storage, and an existing systemd-supervised PM2 deployment on the VPS. Introducing a container would change storage, process supervision, and rollback assumptions without evidence or authorization.
 
 ## Rollback
 
