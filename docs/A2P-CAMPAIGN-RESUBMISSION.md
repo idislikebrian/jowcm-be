@@ -5,13 +5,15 @@ Rejected 2026-04-22 with **30909** ("Message flow doesn't show how people sign u
 
 **Status: DRAFT. Nothing has been submitted.** Submit only via *Edit & resubmit* on the existing campaign (same campaign SID; Twilio documents this as not incurring a second vetting fee, to be re-verified on the fee screen before confirming).
 
+**Frontend evidence release:** merged PR [#4](https://github.com/idislikebrian/jowcm/pull/4), merge SHA `2fb93e5f2f5095c2721206ff086ac0b7a3b17185`; Vercel production deployment `dpl_FzFgBViqs521AzZt1vuE3tN13MxV` is READY and serves the `/sms` evidence page. The prior accepted frontend deployment `dpl_E9zu6cy76sek2RKiMELF9P1GDUqo` is correctly associated with PR #3 merge SHA `2ca070f7e002bd5f5db50750fc9c6eaec2c9b170`.
+
 Every block between `<!-- x:start -->` / `<!-- x:end -->` markers is checked by `tests/campaign-package.test.ts` against the code (script text verbatim, template output, Twilio length limits).
 
 ## 1. Campaign description
 
 <!-- description:start -->
 ```
-JOWCM (Journaling Outdoors Would Cure Me) is a voice-first voicemail hotline and live radio stream. Callers phone (601) 688-7433 and leave a voicemail that may be played publicly on the stream. During the call, an automated voice asks whether the caller wants one optional text confirmation, and only callers who press 1 receive it. This campaign sends one transactional confirmation text per opted-in call, stating the caller's voicemail number and call streak, with STOP and HELP instructions. It sends no marketing or promotional messages, and texting the number does not start a conversation.
+JOWCM (Journaling Outdoors Would Cure Me) is a voice-first voicemail hotline and live radio stream. Callers phone (601) 688-7433 and leave a voicemail that may be played publicly on the stream. After A2P approval and a separate activation, an automated voice will ask whether the caller wants one optional text confirmation, and only callers who press 1 will receive it. This campaign sends one transactional confirmation text per opted-in call, stating the caller's voicemail number and call streak, with STOP and HELP instructions. It sends no marketing or promotional messages, and texting the number does not start a conversation. SMS confirmations and the consent prompt are currently disabled pending A2P approval and separate activation.
 ```
 <!-- description:end -->
 
@@ -19,17 +21,22 @@ JOWCM (Journaling Outdoors Would Cure Me) is a voice-first voicemail hotline and
 
 <!-- message_flow:start -->
 ```
-There is one way to sign up for texts: during a phone call to the JOWCM hotline at (601) 688-7433. Nobody is texted unless they opt in on that call. Texting the number does not sign anyone up, and there are no keywords, web forms or paper forms.
+Requested post-approval flow (not active now): one sign-up method is offered during a phone call to (601) 688-7433. Texting the number does not sign anyone up; there are no keywords, web forms or paper forms. SMS and this consent prompt remain disabled until A2P approval and separate activation.
 
-Who asks and where: at the start of every call, before the recording prompt, an automated voice (Twilio Programmable Voice) reads this script word for word:
+Who asks and where: before recording, an automated Twilio Voice message reads this script word for word:
 
 "Thanks for calling Journaling Outdoors Would Cure Me. Your voicemail may be played publicly on our live radio stream. Optional text confirmation: J-O-W-C-M can send you one text message per call confirming your voicemail, with your voice number and streak. Message and data rates may apply. Reply STOP at any time to opt out, or HELP for help. To receive the text, press 1 now. To skip it, press 2 or just wait. Either way, you can still leave your message after the tone."
 
-All disclosures (public broadcast, what the text is, frequency, rates, STOP and HELP) are played in a non-interruptible message before the question; keypresses are only accepted during the final prompt, so a caller cannot opt in before hearing them. The question is the final "To receive the text, press 1 now." The caller's yes is pressing 1 on the keypad. Pressing 2, any other key, or nothing means no text, and the caller can still leave a voicemail.
+The uninterruptible disclosure precedes the question. Only the final prompt accepts a keypress. Pressing 1 is yes; 2, another key, or no response is no, and voicemail remains available.
 
-How it is recorded: when the caller answers, our server stores the Twilio call ID, caller number, key pressed, timestamp, and the script version and exact script text that was played. Consent covers that one call only. After the voicemail is saved we send one confirmation text, never without a stored yes.
+The server stores the Twilio call ID, caller number, keypress, timestamp, script version, and exact played script. Consent covers one call. After voicemail save, one confirmation is sent only with stored consent.
 
-Public sign-up instructions (no login): https://journalingoutdoorswouldcureme.live/sms shows the same script, sample message, frequency, rates, and STOP/HELP. Terms: https://journalingoutdoorswouldcureme.live/terms. Privacy: https://journalingoutdoorswouldcureme.live/privacy.
+Public no-login pages (no login required):
+- SMS consent-flow evidence: https://journalingoutdoorswouldcureme.live/sms
+- Terms and Conditions: https://journalingoutdoorswouldcureme.live/terms
+- Privacy Policy: https://journalingoutdoorswouldcureme.live/privacy
+
+The `/sms` page now publishes the exact planned post-approval verbal consent flow, where and when the automated prompt plays, keypad outcomes, one-confirmation-per-opted-in-call behavior, consent-record fields, and STOP/HELP instructions. It also explicitly says SMS and enrollment remain unavailable pending A2P approval and a separate activation.
 ```
 <!-- message_flow:end -->
 
@@ -68,7 +75,7 @@ Read first-hand from Twilio's error pages on 2026-12-15.
 
 | Code | Twilio requirement | How this package meets it |
 |---|---|---|
-| 30909 | Message flow describes every sign-up method and links to the instructions people see, openable without signing in | Single method stated; `/sms` linked; page is public, static, no login |
+| 30909 | Message flow describes every sign-up method and links to the instructions people see, openable without signing in | The single requested post-approval phone method is stated, and the public no-login `/sms` page now publishes the exact planned consent flow while clearly disclosing that SMS and enrollment remain disabled until approval and separate activation. |
 | 30979 | Exact words, who reads them and where, the consent question, the person's yes, how it is recorded | All five are in section 2 |
 | 30544 / 30545 / 30547 | Wording says what texts are about, how often, how to opt out | Script: "confirming your voicemail, with your voice number and streak", "one text message per call", "Reply STOP" |
 | 30568 / 30569 / 30570 | Brand name, rates, support | Script names the brand; "Message and data rates may apply"; "HELP for help"; email on `/sms` and `/terms` |
@@ -78,10 +85,17 @@ Read first-hand from Twilio's error pages on 2026-12-15.
 | 30921 | Website must not require sign-in | No login anywhere |
 | 30919 | Website says what the business does | Homepage and `/sms` describe the hotline |
 
-## 6. Open items before submitting
+## 6. Current live-state reconciliation and rejection risk
+
+- The deployed backend is healthy, voice-first, and SMS-disabled: `SMS_CONFIRMATIONS_ENABLED=false`; signed production voice smoke returns direct recording with no consent prompt.
+- The frontend remains intentionally SMS-off: the public `/sms` page says “Text confirmations are not available during this interim release,” “No new opt-in is collected while confirmations are disabled,” and now documents the exact planned post-approval consent flow for A2P review. This is evidence of the requested future flow, not an active enrollment path.
+- Twilio's current 30909 guidance requires the Message flow to describe every sign-up method and include a link to the sign-up instructions people see, or a hosted screenshot. The public no-login `/sms` page now supplies that evidence for the planned phone flow while preserving the explicit SMS-off state.
+- Twilio's current 30979 guidance requires the exact spoken words, who asks and where, the consent question, the person's affirmative action, and how consent is recorded. The package and implementation satisfy that requirement: the exact script is above; the automated Twilio Voice flow reads it; only DTMF `1` grants consent; and the server stores the call SID, caller number, decision, timestamp, script version, and exact script text.
+- No backend changes, provider configuration, campaign submission, payment, or SMS activation are part of this frontend evidence release.
+## 7. Open items before submitting
 
 1. **Operator name.** **Brian Felix** is the approved registered operator. Vercel project `jowcm` has `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` configured for Development, Preview and Production; the value is masked by the CLI and was not exposed. Do not replace it with a different name.
-2. The site (`/sms`, `/terms`, `/privacy`) must be **live at the URLs above** and the hotline must **play exactly the submitted script**, or reviewers will see a mismatch.
+2. The site (`/sms`, `/terms`, `/privacy`) is live at the complete URLs above. The `/sms` page now provides the public evidence for the planned post-approval phone consent flow while retaining the explicit SMS-disabled disclosure. When SMS is later enabled, the hotline must play exactly the submitted script, or reviewers will see a mismatch.
 3. **Fee schedule to verify on the submission screen before payment:** one-time campaign vetting fee **$15**; recurring Sole Proprietor campaign fee **$2/month** at approval. A resubmission of the existing campaign is documented as not incurring a second vetting fee, but the Twilio Edit & resubmit screen is authoritative. Any other carrier/provider pass-through fees must be shown separately before payment.
 4. Run Twilio's *Run error check* in the resubmit flow (1-2 minutes) before confirming.
 5. A sole-proprietor brand allows **one number**. `+16016887433` is it; the toll-free `+18554751602` is not part of this campaign and stays unverified and unused.
