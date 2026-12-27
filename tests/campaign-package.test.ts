@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CONSENT_SCRIPT_TEXT } from '../src/services/consent-script.js';
 import { buildConfirmationBody } from '../src/services/twilio.js';
+import { smsSegmentCount } from '../src/services/sms-template.js';
 
 // Stub the Twilio SDK import side effects: buildConfirmationBody is pure.
 const doc = readFileSync(new URL('../docs/A2P-CAMPAIGN-RESUBMISSION.md', import.meta.url), 'utf8');
@@ -38,14 +39,15 @@ describe('campaign submission package stays in sync with the code', () => {
   });
 
   it('every sample message is exactly what the production template produces', () => {
-    const samples = block('samples').split('\n');
+    // Samples are multi-line, so they are separated by a line containing only "===".
+    const samples = block('samples').split('\n===\n');
     expect(samples).toHaveLength(3);
     const parsed = samples.map((s) => {
-      const m = s.match(/Voice #(\d+) received\. Streak: (\d+)\./);
+      const m = s.match(/Your voice \((\d+)\) is out there now\.\n🔥 Streak: (\d+) - /);
       expect(m).not.toBeNull();
       return buildConfirmationBody(Number(m![1]), Number(m![2]));
     });
     expect(samples).toEqual(parsed);
-    samples.forEach((s) => expect(s.length).toBeLessThanOrEqual(160));
+    samples.forEach((s) => expect(smsSegmentCount(s)).toBeLessThanOrEqual(3));
   });
 });

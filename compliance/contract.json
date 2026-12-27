@@ -9,8 +9,8 @@
   "sms": {
     "sampleVoiceNumber": 123,
     "sampleStreak": 2,
-    "sampleBody": "JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.",
-    "singleSegmentMaxChars": 160,
+    "sampleBody": "Journaling\nOutdoors\nWould\nCure\nMe\n-----\nYour voice (123) is out there now.\n🔥 Streak: 2 - back again\n\nMsg&data rates may apply.\nReply STOP to opt out, HELP for help.",
+    "maxSegments": 3,
     "textsPerCall": 1,
     "optOutKeyword": "STOP",
     "helpKeyword": "HELP",

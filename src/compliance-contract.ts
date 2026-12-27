@@ -6,6 +6,8 @@ import { RECORDING_MAX_SECONDS } from './routes/sms-consent.js';
 const HOUR_MS = 60 * 60 * 1000;
 const SAMPLE_VOICE = 123;
 const SAMPLE_STREAK = 2;
+/** The emoji makes every confirmation UCS-2; the body is 3 segments and must never exceed that. */
+const MAX_SEGMENTS = 3;
 
 /**
  * Every fact the public website states about the hotline, derived from the code that
@@ -26,7 +28,7 @@ export function buildComplianceContract() {
       sampleVoiceNumber: SAMPLE_VOICE,
       sampleStreak: SAMPLE_STREAK,
       sampleBody: buildConfirmationBody(SAMPLE_VOICE, SAMPLE_STREAK),
-      singleSegmentMaxChars: 160,
+      maxSegments: MAX_SEGMENTS,
       textsPerCall: TEXTS_PER_CALL,
       optOutKeyword: 'STOP',
       helpKeyword: 'HELP',

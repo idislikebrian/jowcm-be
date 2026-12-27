@@ -10,7 +10,7 @@ const { buildComplianceContract } = await import('../src/compliance-contract.js'
 const { STOP_WORDS, START_WORDS, HELP_WORDS } = await import('../src/routes/sms-inbound.js');
 const { default: voiceHandler } = await import('../src/routes/voice.js');
 const { default: smsConsentHandler } = await import('../src/routes/sms-consent.js');
-const { buildConfirmationBody } = await import('../src/services/sms-template.js');
+const { buildConfirmationBody, smsSegmentCount } = await import('../src/services/sms-template.js');
 
 const committed = JSON.parse(readFileSync(new URL('../compliance/contract.json', import.meta.url), 'utf8'));
 const live = buildComplianceContract();
@@ -39,15 +39,17 @@ describe('compliance contract (what the public website promises vs what the code
     expect(xml).toContain(`You have ${live.recording.maxSeconds} seconds`);
   });
 
-  it('the sample text equals the production template, fits one segment, and carries brand, rates, STOP and HELP', () => {
+  it('the sample text equals the production template, fits the segment budget, and carries brand, rates, STOP and HELP', () => {
     expect(live.sms.sampleBody).toBe(buildConfirmationBody(live.sms.sampleVoiceNumber, live.sms.sampleStreak));
-    expect(live.sms.sampleBody.length).toBeLessThanOrEqual(live.sms.singleSegmentMaxChars);
-    expect(live.sms.sampleBody).toMatch(/^JOWCM:/);
+    expect(smsSegmentCount(live.sms.sampleBody)).toBeLessThanOrEqual(live.sms.maxSegments);
+    expect(live.sms.sampleBody.startsWith('Journaling\nOutdoors\nWould\nCure\nMe\n')).toBe(true);
     expect(live.sms.sampleBody).toContain(live.sms.ratesPhrase);
     expect(live.sms.sampleBody).toContain(`Reply ${live.sms.optOutKeyword} to opt out`);
     expect(live.sms.sampleBody).toContain(`${live.sms.helpKeyword} for help`);
-    // the worst case still fits one segment
-    expect(buildConfirmationBody(99999, 99999).length).toBeLessThanOrEqual(live.sms.singleSegmentMaxChars);
+    // the worst case (longest label, largest numbers) still fits the segment budget
+    for (const streak of [1, 2, 3, 7, 14, 30, 99999]) {
+      expect(smsSegmentCount(buildConfirmationBody(99999, streak))).toBeLessThanOrEqual(live.sms.maxSegments);
+    }
   });
 
   it('every keyword the public pages name is actually handled by the inbound handler', () => {
