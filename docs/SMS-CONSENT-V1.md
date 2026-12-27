@@ -25,9 +25,25 @@ The script lives in `src/services/consent-script.ts`. Changing it requires bumpi
 
 ## Confirmation message
 
-`JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.`
+Built by `buildConfirmationBody()` in `src/services/sms-template.ts` (COB-978). Sample for voice 123, streak 2:
 
-102 characters (106 at 5-digit voice numbers and a 3-digit streak): always one GSM-7 segment. The 24-48 hour streak mechanics are explained on the public `/sms` page, not in the text. Sent via `TWILIO_MESSAGING_SERVICE_SID` if set, else `TWILIO_PHONE_NUMBER`, with a per-message `statusCallback`.
+```
+Journaling
+Outdoors
+Would
+Cure
+Me
+-----
+Your voice (123) is out there now.
+🔥 Streak: 2 - back again
+
+Msg&data rates may apply.
+Reply STOP to opt out, HELP for help.
+```
+
+Only the voice number, streak count and streak label vary. Streak labels: 1 warming up, 2 back again, 3-6 on fire, 7-13 steady, 14-29 locked in, 30+ cured. The streak counts 24-48 hour windows, not calendar days, so no label claims days or weeks; the mechanics are explained on the public `/sms` page, not in the text.
+
+The fire emoji makes every confirmation UCS-2, so each text is 3 SMS segments (the previous one-line text was 1 GSM-7 segment). The A2P campaign samples must match this body before texting is re-enabled (see `docs/A2P-CAMPAIGN-RESUBMISSION.md`). Sent via `TWILIO_MESSAGING_SERVICE_SID` if set, else `TWILIO_PHONE_NUMBER`, with a per-message `statusCallback`.
 
 ## Delivery tracking (`sms_messages`)
 
