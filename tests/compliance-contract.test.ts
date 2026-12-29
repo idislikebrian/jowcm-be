@@ -42,7 +42,9 @@ describe('compliance contract (what the public website promises vs what the code
   it('the sample text equals the production template, fits the segment budget, and carries brand, rates, STOP and HELP', () => {
     expect(live.sms.sampleBody).toBe(buildConfirmationBody(live.sms.sampleVoiceNumber, live.sms.sampleStreak));
     expect(smsSegmentCount(live.sms.sampleBody)).toBeLessThanOrEqual(live.sms.maxSegments);
-    expect(live.sms.sampleBody.startsWith('Journaling\nOutdoors\nWould\nCure\nMe\n')).toBe(true);
+    expect(live.sms.sampleBody.startsWith('JOWCM: Voice #')).toBe(true);
+    expect(live.sms.sampleBody).not.toContain('🔥');
+    expect(live.sms.sampleBody).not.toContain('\n');
     expect(live.sms.sampleBody).toContain(live.sms.ratesPhrase);
     expect(live.sms.sampleBody).toContain(`Reply ${live.sms.optOutKeyword} to opt out`);
     expect(live.sms.sampleBody).toContain(`${live.sms.helpKeyword} for help`);

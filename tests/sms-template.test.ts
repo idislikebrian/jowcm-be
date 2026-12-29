@@ -1,33 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { buildConfirmationBody, streakLabel, smsSegmentCount, STREAK_TIERS } from '../src/services/sms-template.js';
 
-describe('confirmation body (COB-978)', () => {
-  it('is exactly the specified text, with real newlines and a blank line before the legal block', () => {
-    expect(buildConfirmationBody(24, 1)).toBe(
-      [
-        'Journaling',
-        'Outdoors',
-        'Would',
-        'Cure',
-        'Me',
-        '-----',
-        'Your voice (24) is out there now.',
-        '🔥 Streak: 1 - warming up',
-        '',
-        'Msg&data rates may apply.',
-        'Reply STOP to opt out, HELP for help.',
-      ].join('\n')
-    );
+describe('confirmation body (one-line revert candidate)', () => {
+  it('is exactly the approved one-line text', () => {
+    expect(buildConfirmationBody(24, 1)).toBe('JOWCM: Voice #24 received. Streak: 1. Msg&data rates may apply. Reply STOP to opt out, HELP for help.');
   });
 
   it('keeps the legal lines word for word as the last two lines', () => {
-    const lines = buildConfirmationBody(5, 9).split('\n');
-    expect(lines.slice(-3)).toEqual(['', 'Msg&data rates may apply.', 'Reply STOP to opt out, HELP for help.']);
+    expect(buildConfirmationBody(5, 9)).toContain('Msg&data rates may apply. Reply STOP to opt out, HELP for help.');
   });
 
-  it('uses five ASCII hyphens and no carriage returns', () => {
+  it('has no line breaks or carriage returns', () => {
     const b = buildConfirmationBody(1, 1);
-    expect(b.split('\n')[5]).toBe('-----');
+    expect(b).not.toContain('\n');
     expect(b).not.toContain('\r');
   });
 
@@ -37,9 +22,9 @@ describe('confirmation body (COB-978)', () => {
     }
   });
 
-  it('is 3 SMS segments (UCS-2 because of the emoji)', () => {
-    expect(smsSegmentCount(buildConfirmationBody(24, 1))).toBe(3);
-    expect(smsSegmentCount(buildConfirmationBody(99999, 99999))).toBe(3);
+  it('is 1 GSM-7 SMS segment', () => {
+    expect(smsSegmentCount(buildConfirmationBody(24, 1))).toBe(1);
+    expect(smsSegmentCount(buildConfirmationBody(99999, 99999))).toBe(1);
   });
 });
 
@@ -56,7 +41,7 @@ describe('streak tiers', () => {
     [30, 'cured'],
   ])('streak %i is "%s"', (s, label) => {
     expect(streakLabel(s)).toBe(label);
-    expect(buildConfirmationBody(24, s)).toContain(`🔥 Streak: ${s} - ${label}\n`);
+    expect(buildConfirmationBody(24, s)).toContain(`Streak: ${s}.`);
   });
 
   it('labels anything below 1 as warming up and large streaks as cured', () => {

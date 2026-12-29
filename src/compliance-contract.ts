@@ -6,8 +6,8 @@ import { RECORDING_MAX_SECONDS } from './routes/sms-consent.js';
 const HOUR_MS = 60 * 60 * 1000;
 const SAMPLE_VOICE = 123;
 const SAMPLE_STREAK = 2;
-/** The emoji makes every confirmation UCS-2; the body is 3 segments and must never exceed that. */
-const MAX_SEGMENTS = 3;
+/** The one-line GSM-7 confirmation is one segment and must remain within that budget. */
+const MAX_SEGMENTS = 1;
 
 /**
  * Every fact the public website states about the hotline, derived from the code that

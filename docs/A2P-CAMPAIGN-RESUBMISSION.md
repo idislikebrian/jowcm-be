@@ -40,57 +40,27 @@ The `/sms` page now publishes the exact planned post-approval verbal consent flo
 ```
 <!-- message_flow:end -->
 
-## 3. Sample messages (all three are the production template; only the voice number, streak count and streak label vary)
+## 3. Sample messages (all three are the production template; only the voice number and streak count vary)
 
-> **COB-978: the live Twilio campaign samples need updating before texting goes back on.** The confirmation text was restyled (stacked brand name, streak tier label, fire emoji). The samples registered on the live campaign still show the old one-line `JOWCM: Voice #N received. Streak: S. ...` text, so they no longer match what the code sends. Update them on the campaign (via *Edit & resubmit*, after re-checking whether this triggers re-vetting) and wait for approval before `SMS_CONFIRMATIONS_ENABLED` is set to `true` again.
+> **COB-978: the live Twilio campaign samples must match the one-line confirmation before texting goes back on.** Update the registered samples on the campaign (via *Edit & resubmit*, after re-checking whether this triggers re-vetting) and wait for approval before `SMS_CONFIRMATIONS_ENABLED` is set to `true` again.
 
-Each sample is multi-line; samples are separated by a line containing only `===` (the separator is not part of any message).
+Samples are separated by a line containing only `===` (the separator is not part of any message).
 
 <!-- samples:start -->
 ```
-Journaling
-Outdoors
-Would
-Cure
-Me
------
-Your voice (123) is out there now.
-🔥 Streak: 2 - back again
-
-Msg&data rates may apply.
-Reply STOP to opt out, HELP for help.
+JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
 ===
-Journaling
-Outdoors
-Would
-Cure
-Me
------
-Your voice (45) is out there now.
-🔥 Streak: 1 - warming up
-
-Msg&data rates may apply.
-Reply STOP to opt out, HELP for help.
+JOWCM: Voice #45 received. Streak: 1. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
 ===
-Journaling
-Outdoors
-Would
-Cure
-Me
------
-Your voice (200) is out there now.
-🔥 Streak: 5 - on fire
-
-Msg&data rates may apply.
-Reply STOP to opt out, HELP for help.
+JOWCM: Voice #200 received. Streak: 5. Msg&data rates may apply. Reply STOP to opt out, HELP for help.
 ```
 <!-- samples:end -->
 
-Streak labels: 1 warming up, 2 back again, 3-6 on fire, 7-13 steady, 14-29 locked in, 30+ cured. The streak counts 24-48h windows (see the public `/sms` page), not calendar days, so no label claims days or weeks.
+Streak counts remain 24-48h windows (see the public `/sms` page), not calendar days. The confirmation intentionally carries the count but not a streak label.
 
-Encoding: the fire emoji makes every confirmation UCS-2, so each text is **3 SMS segments** (it was 1). Brand identification is the stacked full name "Journaling Outdoors Would Cure Me" at the top of the text.
+Encoding: the one-line confirmation uses GSM-7 and is **1 SMS segment**. The full brand name is represented by the JOWCM identifier; the spoken consent script carries the expanded name.
 
-The rejected submission's samples did not match the code (sample 2 differed from the others and none carried STOP/HELP). These are the production template, and the streak window is explained on the public `/sms` page rather than in the text.
+The samples are identical to the code for their respective voice number and streak count, and all carry STOP/HELP.
 
 ## 4. Other fields
 

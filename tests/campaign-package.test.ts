@@ -39,15 +39,15 @@ describe('campaign submission package stays in sync with the code', () => {
   });
 
   it('every sample message is exactly what the production template produces', () => {
-    // Samples are multi-line, so they are separated by a line containing only "===".
+    // Samples are separated by a line containing only "===".
     const samples = block('samples').split('\n===\n');
     expect(samples).toHaveLength(3);
     const parsed = samples.map((s) => {
-      const m = s.match(/Your voice \((\d+)\) is out there now\.\n🔥 Streak: (\d+) - /);
+      const m = s.match(/JOWCM: Voice #(\d+) received\. Streak: (\d+)\./);
       expect(m).not.toBeNull();
       return buildConfirmationBody(Number(m![1]), Number(m![2]));
     });
     expect(samples).toEqual(parsed);
-    samples.forEach((s) => expect(smsSegmentCount(s)).toBeLessThanOrEqual(3));
+    samples.forEach((s) => expect(smsSegmentCount(s)).toBe(1));
   });
 });

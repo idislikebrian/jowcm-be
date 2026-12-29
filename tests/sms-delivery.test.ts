@@ -32,18 +32,18 @@ beforeEach(() => {
 });
 
 describe('confirmation template matches the campaign samples', () => {
-  it('is exactly the submitted wording', () => {
+  it('is exactly the approved one-line wording', () => {
     expect(buildConfirmationBody(123, 2)).toBe(
-      'Journaling\nOutdoors\nWould\nCure\nMe\n-----\nYour voice (123) is out there now.\n🔥 Streak: 2 - back again\n\nMsg&data rates may apply.\nReply STOP to opt out, HELP for help.'
+      'JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.'
     );
   });
-  it('identifies the brand, opt-out, help and rates, and stays within 3 segments even at large numbers', () => {
+  it('identifies the brand, opt-out, help and rates, and stays within one segment at large numbers', () => {
     const b = buildConfirmationBody(99999, 365);
-    expect(b).toMatch(/^Journaling\nOutdoors\nWould\nCure\nMe\n/);
+    expect(b).toMatch(/^JOWCM: Voice #99999 received\. Streak: 365\. /);
     expect(b).toMatch(/Reply STOP/);
     expect(b).toMatch(/HELP/);
     expect(b).toMatch(/Msg&data rates/);
-    expect(smsSegmentCount(b)).toBeLessThanOrEqual(3);
+    expect(smsSegmentCount(b)).toBe(1);
   });
   it('no longer makes a streak-window promise the algorithm does not keep', () => {
     expect(buildConfirmationBody(1, 1)).not.toMatch(/24h|keep it alive/i);
