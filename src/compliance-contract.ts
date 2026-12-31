@@ -6,8 +6,8 @@ import { RECORDING_MAX_SECONDS } from './routes/sms-consent.js';
 const HOUR_MS = 60 * 60 * 1000;
 const SAMPLE_VOICE = 123;
 const SAMPLE_STREAK = 2;
-/** The one-line GSM-7 confirmation is one segment and must remain within that budget. */
-const MAX_SEGMENTS = 1;
+/** The one-line confirmation is all GSM-7, so one segment holds 160 characters. It must never exceed that. */
+const SINGLE_SEGMENT_MAX_CHARS = 160;
 
 /**
  * Every fact the public website states about the hotline, derived from the code that
@@ -28,7 +28,7 @@ export function buildComplianceContract() {
       sampleVoiceNumber: SAMPLE_VOICE,
       sampleStreak: SAMPLE_STREAK,
       sampleBody: buildConfirmationBody(SAMPLE_VOICE, SAMPLE_STREAK),
-      maxSegments: MAX_SEGMENTS,
+      singleSegmentMaxChars: SINGLE_SEGMENT_MAX_CHARS,
       textsPerCall: TEXTS_PER_CALL,
       optOutKeyword: 'STOP',
       helpKeyword: 'HELP',

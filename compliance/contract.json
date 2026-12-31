@@ -10,7 +10,7 @@
     "sampleVoiceNumber": 123,
     "sampleStreak": 2,
     "sampleBody": "JOWCM: Voice #123 received. Streak: 2. Msg&data rates may apply. Reply STOP to opt out, HELP for help.",
-    "maxSegments": 1,
+    "singleSegmentMaxChars": 160,
     "textsPerCall": 1,
     "optOutKeyword": "STOP",
     "helpKeyword": "HELP",
