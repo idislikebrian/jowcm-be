@@ -2,19 +2,30 @@
   "name": "jowcm-hotline-server",
   "version": "1.0.0",
   "description": "JOWCM Raw Hotline - Twilio voice call handler",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "overrides": {
+    "body-parser": "2.4.0",
+    "form-data": "4.0.7",
+    "path-to-regexp": "8.4.2",
+    "proxy-addr": "2.0.8"
+  },
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run tests/integration",
+    "check:config": "tsx scripts/check-config.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "axios": "^1.13.5",
+    "axios": "^1.22.0",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "pg": "^8.18.0",
@@ -26,6 +37,6 @@
     "@types/pg": "^8.16.0",
     "tsx": "^4.19.4",
     "typescript": "^5.9.3",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.3"
   }
 }

@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import dotenv from 'dotenv';
+import { logEvent } from '../utils/logEvent.js';
 
 dotenv.config();
 
@@ -8,7 +9,7 @@ const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-    console.error('Unexpected error on idle client', err);
+    logEvent('db_idle_client_error', { error: err.message });
     process.exit(-1);
 });
 

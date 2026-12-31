@@ -2,19 +2,19 @@
 
 **Raw Hotline MVP — Phase 1**
 
-A voicemail hotline that transforms caller voices into a radio stream. Call → Record → SMS confirmation → Stream.
+A voicemail hotline that transforms caller voices into a radio stream. Call → (optional SMS opt-in) → Record → Stream. A confirmation text is sent only to callers who opted in on that call.
 
 ## How It Works
 
 1. **Inbound Call** — Twilio voice webhook answers
 2. **Recording** — Caller leaves up to 60 seconds of audio
 3. **Processing** — Audio downloads, voice number assigned, saved to DB
-4. **SMS** — Caller receives confirmation: "You are Voice #17. Your message enters the stream in 5 minutes."
+4. **SMS (opt-in only)** — If the caller pressed 1 at the in-call prompt, one confirmation text with the voice number, streak and streak label (multi-line body, 3 SMS segments; exact text in `docs/SMS-CONSENT-V1.md`)
 5. **Stream** — Audio file copied to Azurecast watch folder for broadcast
 
 ## Stack
 
-- **Runtime:** Node.js 20+ + Express + TypeScript
+- **Runtime:** Node.js 24.x + Express + TypeScript
 - **Database:** PostgreSQL
 - **Storage:** Local filesystem (`/var/voicemails/`)
 - **Telephony:** Twilio
@@ -42,7 +42,7 @@ DATABASE_URL=postgresql://user:password@localhost:5432/jowcm_hotline
 TWILIO_ACCOUNT_SID=ACxxx
 TWILIO_AUTH_TOKEN=xxx
 TWILIO_PHONE_NUMBER=+16016887433
-TWILIO_WEBHOOK_SECRET=xxx
+TWILIO_MESSAGING_SERVICE_SID=MGxxx   # optional; preferred sender once the A2P campaign is approved
 
 # Azurecast (from your station admin)
 AZURECAST_WATCH_FOLDER=/var/azuracast/stations/YOURSTATION/media/
@@ -113,13 +113,20 @@ In your [Twilio Console](https://console.twilio.com):
    - URL: `https://yourdomain.com/voice`
    - Method: POST
 3. **HTTP POST** to `https://yourdomain.com/recording-complete` happens automatically after recording
+4. All five Twilio endpoints reject requests without a valid `X-Twilio-Signature`. The URL configured in Twilio must equal `PUBLIC_BASE_URL` + the path exactly.
+
+SMS consent design, deployment order and rollback: [`docs/SMS-CONSENT-V1.md`](docs/SMS-CONSENT-V1.md).
+A2P campaign resubmission package: [`docs/A2P-CAMPAIGN-RESUBMISSION.md`](docs/A2P-CAMPAIGN-RESUBMISSION.md).
 
 ## Endpoints
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `/voice` | POST | Returns TwiML (prompt + record) |
-| `/recording-complete` | POST | Processes recording, sends SMS, queues audio |
+| `/voice` | POST | Plays the optional SMS opt-in prompt (Gather) |
+| `/sms-consent` | POST | Stores the keypress as consent evidence, then starts the recording |
+| `/recording-complete` | POST | Processes recording, queues audio, sends SMS only with stored consent |
+| `/twilio/message-status` | POST | Twilio delivery callbacks (accepted → sent → delivered/failed) |
+| `/sms-inbound` | POST | Inbound texts. Never replies; keeps the STOP suppression list in sync |
 | `/health` | GET | System status check |
 
 ## File Structure
@@ -193,10 +200,13 @@ server {
 | `TWILIO_ACCOUNT_SID` | Yes | Twilio Account SID |
 | `TWILIO_AUTH_TOKEN` | Yes | Twilio Auth Token |
 | `TWILIO_PHONE_NUMBER` | Yes | Your Twilio number (+1...) |
-| `TWILIO_WEBHOOK_SECRET` | No | For signature validation |
+| `TWILIO_MESSAGING_SERVICE_SID` | No | If set, confirmations are sent through this Messaging Service instead of `TWILIO_PHONE_NUMBER` |
 | `AZURECAST_WATCH_FOLDER` | Yes | Path to station media folder |
-| `PUBLIC_BASE_URL` | Yes | Your HTTPS domain |
+| `PUBLIC_BASE_URL` | **Yes (hard requirement)** | Exact public origin Twilio calls, no trailing slash. Signature validation is mandatory and fails closed: if this or `TWILIO_AUTH_TOKEN` is unset, every webhook returns 503 and `/health` reports `error`. |
 | `VOICEMAIL_STORAGE_PATH` | No | Local storage path (default: ./voicemails) |
+| `JOWCM_NOTIFICATION_ENABLED` | No | Set `true` to enable new-voicemail admin notifications |
+| `JOWCM_SLACK_WEBHOOK_URL` | No | Slack incoming webhook; store in the deployment secret manager, never Git |
+| `JOWCM_NOTIFICATION_TIMEOUT_MS` | No | Bounded Slack request timeout (default: 3000) |
 
 ## How It Was Built
 
@@ -212,6 +222,19 @@ Total build time: ~10 minutes. All commits at [github.com/idislikebrian/jowcm-be
 
 - [x] Inbound call triggers recording
 - [x] Recording completes and saves to VPS
+
+### New voicemail notifications
+
+COB-748 uses Slack incoming webhook as the default transport. A newly persisted
+recording is marked `pending`, claimed once, and sent asynchronously after the
+database commit. Duplicate Twilio callbacks cannot claim a second notification.
+The message contains only Voice #, America/New_York received time, duration,
+and `Status: saved`; it never includes caller phone numbers or recording URLs.
+
+Apply `src/db/migrations/2026-11-04_add_voicemail_notifications.sql` before
+deploying the code. Keep `JOWCM_NOTIFICATION_ENABLED=false` for rollback; a
+provider failure is recorded as `failed` and does not affect Twilio, SMS,
+voicemail persistence, or AzuraCast handoff.
 - [x] Global voice counter increments atomically
 - [x] SMS confirmation sent with correct voice number
 - [x] Audio file appears in Azurecast stream
@@ -233,3 +256,15 @@ Private — Journaling Outdoors Would Cure Me project
 ## Contact
 
 For issues: Open a GitHub issue or ping @june---nbeta on Farcaster/BlueSky
+
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm test` | Unit tests (mocks) |
+| `TEST_DATABASE_URL=postgresql://…/<name containing "test"> npm run test:integration` | Real-Postgres STOP/send race tests (refuses non-test databases) |
+| `npm run check:config` | Pre-deploy env check (strict `PUBLIC_BASE_URL`, token, sender) |
+| `scripts/runbook-rehearsal.sh` | Rehearses backup → migrate → verify → rollback → restore on a throwaway local Postgres |
+| `npx tsx scripts/write-contract.ts` | Regenerate `compliance/contract.json` (shared with the website repo) |
+
+See `docs/RUNBOOK-SMS-CONSENT-MIGRATION.md` for the migration, backup and rollback procedure.
